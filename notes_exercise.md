@@ -31,11 +31,18 @@
 
 ### Algorithmus
 
-1. Optimierung aller Stände > 50 m²
+1. Optimierung aller Stände > 50 m²; fixieren dieser Stände im Weiteren
 2. Nutzung der optimalen Ergenisse aus 1. um dann alle anderen Stände optimal zu platzieren; möglicherweise sinnvoll nach Priorität aufzuteilen und dann nochmal 2 oder 3 Prioritätsgruppen einzeln zu optimieren
 
-### Für Objective Function
+### Implementierung Modell
 
+- Slicing Layout
+- Halle in Sektoren gliedern
+- Erstellung von Schnittmustern -> mithilfe von Knapsack -> Dann Hauptproblem lösen
+
+#### Für Objective Function
+
+- Was soll maximiert oder minimiert werden (Zufriedenheit der Aussteller, Umsatz, Nachbarschaftsbeziehungen (Abstand))
 - Maximale Flächenanzahl vermieten
 - Für jeden Aussteller möglichst gute Fläche finden -> Platz unkritisch, alle passen rein
 
@@ -52,6 +59,8 @@ Gangführung beachten für Anordnung der Gänge
 - Säulen eher bei größeren Ständen wenn möglich
 - Jeder Stand auf Versorgungsschacht wenn möglich, nicht immer umsetzbar
 - Hohlräume erlaubt, aber tendenziell unerwünscht
+- Es sollte beachtet werden, dass ähnlich breite Stände übereinander stehen, um Platz zu sparen
+- Fluchtwege bzw. Sicherheitsmaßnahmen sollten eingehalten werden
 
 ### Kundensegmentierung
 
@@ -64,3 +73,8 @@ Gangführung beachten für Anordnung der Gänge
 - Definition Offene Seite: Seite, die zum Gang geöffnet ist
 - Hubtor = Eingang
 - Halle 4, im Westen mehr Traffic
+- So viele Meets wie möglich
+- Schritte Aussteller
+  - Standgröße (in Quadratmeter, pro Quadratmeter irgendwas mit 200)
+  - Standform, wie viele freie Seiten
+  - Standort (Halle oder Freigelände)
