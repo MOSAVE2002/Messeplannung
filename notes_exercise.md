@@ -31,8 +31,8 @@
 
 ### Algorithmus
 
-1. Optimierung aller Stände > 50 m²; fixieren dieser Stände im Weiteren
-2. Nutzung der optimalen Ergenisse aus 1. um dann alle anderen Stände optimal zu platzieren; möglicherweise sinnvoll nach Priorität aufzuteilen und dann nochmal 2 oder 3 Prioritätsgruppen einzeln zu optimieren
+1. Optimierung aller Stände > N m² (mit zum Beispiel N = 100 oder N abhängig von den vorhandenen Standinstanzen); fixieren dieser Stände im Weiteren
+2. Nutzung der optimalen Ergenisse aus 1. um dann alle anderen Stände optimal zu platzieren; möglicherweise sinnvoll nach Priorität aufzuteilen und dann nach Prioritätsgruppen zu optimieren (also erstmal A*, dann A, dann B, dann C), sodass diese dann objektiv bessere Plätze bekommen
 
 ### Implementierung Modell
 
