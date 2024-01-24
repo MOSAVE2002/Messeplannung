@@ -1,4 +1,3 @@
-
 # Notizen für Modellformulierung Layoutplanung
 
 ## Parameter
