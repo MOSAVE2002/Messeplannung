@@ -24,7 +24,7 @@
 - Hauptgänge 4.50 m
 - (Möglichst) Geradlinig
 
-## Realisierungsideen
+## Realisierung
 
 - Mehrstufige Modellierung
 - Erst große Flächen platzieren, dann kleinere (Ordnung nach Standgröße)
