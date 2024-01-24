@@ -11,10 +11,10 @@
 ### Stände
 
 - Stände rechteckig
-- Mindestgröße für Stand 9qm (3m \* 3m)
+- Mindestgröße für Stand 9m² (3m \* 3m)
 - Standhöhenbegrenzung: Standardhöhe 3.5m; Höhen gegeben in Skizzen
   - Mögliche Ausreißer, wo auf Höhe geachtet werden muss
-- Standgrößen: kleineren Anbieter 9-50 qm, große Aussteller > 50 qm, Siemens zum Beispiel 500
+- Standgrößen: kleineren Anbieter 9-50 m², große Aussteller > 50 m², Siemens zum Beispiel 500
 - Standpreis: 293 EUR pro Quadratmeter
 
 ### Gänge
@@ -29,6 +29,11 @@
 - Mehrstufige Modellierung
 - Erst große Flächen platzieren, dann kleinere (Ordnung nach Standgröße)
 
+### Algorithmus
+
+1. Optimierung aller Stände > 50 m²
+2. Nutzung der optimalen Ergenisse aus 1. um dann alle anderen Stände optimal zu platzieren; möglicherweise sinnvoll nach Priorität aufzuteilen und dann nochmal 2 oder 3 Prioritätsgruppen einzeln zu optimieren
+
 ### Für Objective Function
 
 - Maximale Flächenanzahl vermieten
@@ -37,9 +42,9 @@
 ### Faustregeln - Beachtung bei Optimierung
 
 - First come first served bei Platzvergabe
-- 9 qm meistens nur Reihe
-- 20 qm Eckstein möglich
-- Ein Aussteller kann in mehreren getrennten Blöcke sein: Bsp. Indonesien 3000 qm mit einzelnen Flächen
+- 9 m² meistens nur Reihe
+- 20 m² Eckstein möglich
+- Ein Aussteller kann in mehreren getrennten Blöcke sein: Bsp. Indonesien 3000 m² mit einzelnen Flächen
 - Kulanzregelung bei Abweichung von gewollter Flächenstruktur
 - Kundenwünsche -> z.B. Nachbarschaftsbeziehungen, Traffic, Toilette
 Gangführung beachten für Anordnung der Gänge
@@ -50,7 +55,7 @@ Gangführung beachten für Anordnung der Gänge
 
 ### Kundensegmentierung
 
-- Rangliste in Wichtigkeit der Aussteller: Präferenzen von großen Ausstellern und Fachbeiräten wichtiger als von anderen Firmen (können auch kleine Flächen haben, trotzdem wichtig), Kundensegmentierung nach Bewertung (A*, A (> 100 qm), B (> 30 qm), C)
+- Rangliste in Wichtigkeit der Aussteller: Präferenzen von großen Ausstellern und Fachbeiräten wichtiger als von anderen Firmen (können auch kleine Flächen haben, trotzdem wichtig), Kundensegmentierung nach Bewertung (A*, A (> 100 m²), B (> 30 m²), C)
 - Bevorzugung von deutschen und europäischen Ständen, Benachteiligung bsp. chinesischer Stände
 
 ## Zusätzliche Anmerkungen
