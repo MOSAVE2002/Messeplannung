@@ -36,9 +36,11 @@
 
 ### Implementierung Modell
 
+- Flex Bay Layout (nach VL 7 S. 41ff)
 - Slicing Layout
 - Halle in Sektoren gliedern
 - Erstellung von Schnittmustern -> mithilfe von Knapsack -> Dann Hauptproblem lösen
+- Anwendung von Fix-and-Optimize Heuristik?
 
 #### Für Objective Function
 
