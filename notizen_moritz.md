@@ -6,6 +6,7 @@
     - Quadratic Assignment Problem
     - Slacing Layout
     - Slicing Trees
+    - Floorplanning
 
 # Flexible Bay
     - Annahme: Platz wird vollständig gefüllt -> Keine Leerflächen
