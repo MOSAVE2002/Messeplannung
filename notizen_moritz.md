@@ -1,5 +1,6 @@
 # Allgemeine Sachen
     - Feasible Lösung speichern und anzeigen lassen
+    - Shadow-free rule
 
 # Model
     - Quadratic Assignment Problem
@@ -26,12 +27,22 @@
     - Mindestbreite der Gänge berücksichtigen (Später einbauen, in welchen Bereichen größere Gänge benötigt werden)
 
 
+# Eigenschaften des Pfads/Gangs 
 
+    - Pfade vorher oder nacher festlegen?
 
+    (Urban Regions)
+    1. The walking path network must connect all Fairs and cer- tain predefined boundaries of the site.
 
+    2. The routes should be as straight as possible. This is equivalent to minimizing the number of the routes’ turns on a regular grid. This geometric property is beyond the scope of graph theory.
+
+# Cover Network
+
+    - Für diese komischen Versorgungskabel (die gehen so quer durch den Plan)
 
 # Ideen
     - Distanz zum Personenflow verringern
-    - Ungleichmäßiges Rechteck (Non SLicing Layout) -> kann zu vielen optimalen Lösungen die schlecht sind
+    - Ungleichmäßiges Rechteck (Non SLicing Layout) -> kann zu vielen optimalen Lösungen führen, die   schlecht sind
     - alpha Penalty
     - drei dimensional
+    - Route network optimieren
