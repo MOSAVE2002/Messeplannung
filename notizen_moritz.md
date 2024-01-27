@@ -4,9 +4,12 @@
 
 # Model
     - Quadratic Assignment Problem
+    - single or multifloor seetlement problem
     - Slacing Layout
     - Slicing Trees
     - Floorplanning
+    - two-dimensional bin packing problem 
+    - the two-stage two-dimensional cutting stock problem
 
 # Flexible Bay
     - Annahme: Platz wird vollständig gefüllt -> Keine Leerflächen
@@ -24,8 +27,11 @@
     - Vorgegebens rechteckiges mit fixer breite und länge
 
 # Modelrestriktion 
+    - Stände dürfen nicht überlappen
+    - 
     - Leerflächen vorgeben (Sperrflächen)
     - Mindestbreite der Gänge berücksichtigen (Später einbauen, in welchen Bereichen größere Gänge benötigt werden)
+
 
 
 # Eigenschaften des Pfads/Gangs 
