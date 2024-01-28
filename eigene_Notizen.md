@@ -23,6 +23,8 @@
     - Exakte Position wird nicht ausgegeben
     - Flächenbedarf eines Standes kann das Flächenangebot seines Stellplatzes unterschreiten
 
+# Two-dimensional bin packing
+
 # Modelannahmen 
     - Vorgegebens rechteckiges mit fixer breite und länge
 
@@ -31,7 +33,6 @@
     - 
     - Leerflächen vorgeben (Sperrflächen)
     - Mindestbreite der Gänge berücksichtigen (Später einbauen, in welchen Bereichen größere Gänge benötigt werden)
-
 
 
 # Eigenschaften des Pfads/Gangs 
