@@ -30,7 +30,6 @@
 
 # Modelrestriktion 
     - Stände dürfen nicht überlappen
-    - 
     - Leerflächen vorgeben (Sperrflächen)
     - Mindestbreite der Gänge berücksichtigen (Später einbauen, in welchen Bereichen größere Gänge benötigt werden)
 
