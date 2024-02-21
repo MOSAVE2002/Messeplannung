@@ -17,3 +17,5 @@
     -> Offenen Seiten mit Gänge verknüpfen (?)
 - Anordnung verknüpfen mit Größe (Große zusammen anordnen)
 - Objective function anpassen
+    -> Weiterhin benutzen, ob alle Stände draufpassen, aber kombinieren mit anderen Faktoren
+    -> Sehr hoher penalty, wenn nicht alle Stände draufpassen, damit, falls es eine Möglichkeit gibt alle Stände draufzubekommen diese Möglichkeit auch definitiv gewählt wird

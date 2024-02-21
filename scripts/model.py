@@ -38,7 +38,7 @@ def solve_model(stand_data: pd.DataFrame,
                              hall_width: int, 
                              hall_height: int,
                              output_info: bool = False,
-                             collect_multiple_solutions: bool = False) -> tuple[list] | tuple[list[list]]:
+                             multiple_solutions: int = None) -> tuple[list] | tuple[list[list]]:
     '''
     Function used to solve the bin packing problem.
 
@@ -52,8 +52,8 @@ def solve_model(stand_data: pd.DataFrame,
         Height of the hall
     output_info : bool
         Output information
-    collect_multiple_solutions : bool
-        Collect multiple solutions
+    multiple_solutions : int
+        Number of multiple solutions
 
     Returns
     -------
@@ -123,9 +123,10 @@ def solve_model(stand_data: pd.DataFrame,
     model.addConstr(sum([wr[i] * hr[i] * U[i] for i in I]) 
                     <= hall_width * hall_height)
     
-    if collect_multiple_solutions:
+    if multiple_solutions is not None:
         # Limit how many solutions to collect
-        model.setParam(GRB.Param.PoolSolutions, 1024)
+        # Standard Value 1024
+        model.setParam(GRB.Param.PoolSolutions, multiple_solutions)
         
         # Limit the search space by setting a gap for the worst possible solution
         # that will be accepted
@@ -148,11 +149,9 @@ def solve_model(stand_data: pd.DataFrame,
         print('Optimization was stopped with status ' + str(status))
         sys.exit(1)
 
-    if collect_multiple_solutions:
+    if multiple_solutions is not None:
         # Print number of solutions stored
         nSolutions = model.SolCount
-        print('Number of solutions found: ' + str(nSolutions))
-
         list_of_values = []
 
         # Iterate over different solutions and add values to the list_of_values
