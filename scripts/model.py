@@ -84,9 +84,9 @@ def solve_model(stand_data: pd.DataFrame,
     X = model.addVars(I, lb=0, ub=hall_width, vtype=GRB.INTEGER, name="X") # X location of item i
     Y = model.addVars(I, lb=0, ub=hall_height, vtype=GRB.INTEGER, name="Y") # Y location of item i
 
-    # PARAMETERS
-    xw = model.addVars(I, lb=0, ub=max(wr.values()), vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chose 
-    yh = model.addVars(I, lb=0, ub=max(hr.values()), vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chose
+    # VARIABLES
+    xw = model.addVars(I, lb=0, ub=max(wr.values()), vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
+    yh = model.addVars(I, lb=0, ub=max(hr.values()), vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
     
     # Define the binary variables to indicate whether two items overlap
     l = model.addVars(I, I, vtype=GRB.BINARY, name="l") # lij = 1 if i is left of j, 0 otherwise 
