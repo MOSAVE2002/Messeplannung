@@ -4,6 +4,12 @@
 - Teil der Anordnung vorgeben
 - Mehrere Optimale Lösungen zurückgeben 
 
+# Gänge
+
+- Hauptgänge
+- Sperrflächen
+- Offenen Seiten mit Gänge verknüpfen
+
 ## Model
 
 - Restriktion für Gänge
