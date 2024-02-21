@@ -4,7 +4,6 @@
 
 - Die großen Stände zuerst anordnen
 - Teil der Anordnung vorgeben
-- Mehrere Optimale Lösungen zurückgeben
 - 2D Bin Packing um mögliche Lösungen zu suchen
     -> Flex Bay Layout bewerten (Flex Bay für Distanzminimierung (Beziehungsmatrix))
     -> oder zusammen in 2d Bin Packing
@@ -19,3 +18,4 @@
 - Objective function anpassen
     -> Weiterhin benutzen, ob alle Stände draufpassen, aber kombinieren mit anderen Faktoren
     -> Sehr hoher penalty, wenn nicht alle Stände draufpassen, damit, falls es eine Möglichkeit gibt alle Stände draufzubekommen diese Möglichkeit auch definitiv gewählt wird
+- Standhöhe beachten
