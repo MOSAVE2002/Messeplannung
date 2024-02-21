@@ -49,7 +49,7 @@
 
 # Ideen
     - Distanz zum Personenflow verringern
-    - Ungleichmäßiges Rechteck (Non SLicing Layout) -> kann zu vielen optimalen Lösungen führen, die   schlecht sind
+    - Ungleichmäßiges Rechteck (Non Slicing Layout) -> kann zu vielen optimalen Lösungen führen, die   schlecht sind
     - alpha Penalty
     - drei dimensional
     - Route network optimieren
