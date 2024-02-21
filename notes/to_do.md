@@ -1,10 +1,10 @@
 # Algorithmus
 
-- Die großen Stände zuerst anordnen 
+- Die großen Stände zuerst anordnen
 - Teil der Anordnung vorgeben
-- Mehrere Optimale Lösungen zurückgeben 
+- Mehrere Optimale Lösungen zurückgeben
 
-# Gänge
+## Gänge
 
 - Hauptgänge
 - Sperrflächen
@@ -19,7 +19,7 @@
 - Objective function anpassen
 - Sperrflächen einfügen
 
-# Aufsplitten
+## Aufsplitten
 
 - 2D Bin Packing um mögliche Lösungen zu suchen
     -> Flex Bay Layout bewerten
@@ -29,7 +29,6 @@
 - Kleine Bewertung in Bin Packing
 - Große Bewertung in Flex Bay Layout
 
-
-# Probieren
+## Probieren
 
 -kleine rausnhemen, mehrere Lösungen von Gurobi rausnehmen
