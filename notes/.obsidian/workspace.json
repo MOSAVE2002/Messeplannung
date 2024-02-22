@@ -18,21 +18,8 @@
                 "source": false
               }
             }
-          },
-          {
-            "id": "965b07da5d2aa6aa",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "OF.md",
-                "mode": "source",
-                "source": false
-              }
-            }
           }
-        ],
-        "currentTab": 1
+        ]
       }
     ],
     "direction": "vertical"
@@ -98,7 +85,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "OF.md",
+                "file": "notes_exercise.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -115,7 +102,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "OF.md",
+                "file": "notes_exercise.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               }
@@ -138,7 +125,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "OF.md"
+                "file": "notes_exercise.md"
               }
             }
           }
@@ -159,16 +146,16 @@
       "command-palette:Open command palette": false
     }
   },
-  "active": "965b07da5d2aa6aa",
+  "active": "f0a73cfb01aeea2b",
   "lastOpenFiles": [
-    "notes_exercise.md",
-    "OF.md",
-    "notes_moritz.md",
-    "to_do.md",
     "imgs/Pasted image 20240222115207.png",
     "imgs/Pasted image 20240222115140.png",
     "imgs/Pasted image 20240222115053.png",
     "imgs",
+    "OF.md",
+    "notes_exercise.md",
+    "notes_moritz.md",
+    "to_do.md",
     "Pasted image 20240222115207.png",
     "Pasted image 20240222115140.png",
     "Pasted image 20240222115053.png"
