@@ -45,8 +45,9 @@
 #### Für Objective Function
 
 - Was soll maximiert oder minimiert werden (Zufriedenheit der Aussteller, Umsatz, Nachbarschaftsbeziehungen (Abstand))
-- Maximale Flächenanzahl vermieten
+- Maximale Flächenanzahl vermieten -> Unkritisch
 - Für jeden Aussteller möglichst gute Fläche finden -> Platz unkritisch, alle passen rein
+- Für vermeintlich kleine Anbieter gut neben renommierten Anbietern zu stehen
 
 ### Faustregeln - Beachtung bei Optimierung
 
@@ -57,7 +58,6 @@
 - Kulanzregelung bei Abweichung von gewollter Flächenstruktur
 - Kundenwünsche -> z.B. Nachbarschaftsbeziehungen, Traffic, Toilette
 Gangführung beachten für Anordnung der Gänge
-- Für vermeintlich kleine Anbieter gut neben renommierten Anbietern zu stehen
 - Säulen eher bei größeren Ständen wenn möglich
 - Jeder Stand auf Versorgungsschacht wenn möglich, nicht immer umsetzbar
 - Hohlräume erlaubt, aber tendenziell unerwünscht
