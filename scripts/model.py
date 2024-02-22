@@ -148,18 +148,19 @@ def solve_model(stand_data: pd.DataFrame,
 
     # OBJECTIVE FUNCTION
     # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
-    M = 10000 # Some Big M to make that part of the equation important 
+    M = 100000 # Some Big M to make that part of the equation important 
 
     model.setObjective(gp.quicksum((U[i] * priority[i] * preference[i, j] * (d_x[i,j] + d_y[i,j])) 
-                                   for i in I for j in I if i != j and (i,j) in preference.keys())
-        + M * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
+                                   for i in I for j in I if i != j and (i,j) in preference.keys()))
+        # + M * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
 
     # CONSTRAINTS
     model.addConstrs(xw[i] == width[i] * U[i] for i in I) 
     model.addConstrs(yh[i] == height[i] * U[i] for i in I)
                 
     # Only one of non-rotated/rotated pair can be used
-    model.addConstrs(U[i] + U[i + "_r"] <= 1 for i in I if "_r" not in i) 
+    model.addConstrs(U[i] + U[i + "_r"] == 1 for i in I if "_r" not in i) 
+    # model.addConstrs(U[i] + U[i + "_r"] <= 1 for i in I if "_r" not in i) 
 
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
