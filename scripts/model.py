@@ -53,21 +53,23 @@ def derive_params(stand_data: pd.DataFrame,
         for i in stand_data.index:
             for j in stand_data.index:
                 if i != j:
-                    random_int = random.randint(1, 100)
+                    random_int = random.randint(1, 1000)
 
-                    if random_int > 98:
+                    if random_int > 997:
                         pref_mat[(str(i), str(j))] = -1
 
-                    elif random_int > 94:
+                    elif random_int > 990:
                         pref_mat[(str(i), str(j))] = 1
         
         pref_mat.update({(i + "_r", j + "_r"): value 
                          for (i, j), value in pref_mat.items()})
 
     priority_set = [1, 2, 3, 4, 5]
+    median = stand_data["area"].median()
+    
     if priority is None:
-        priority = {str(key): max(priority_set) if stand_data["area"][key] > 50 
-                        else random.choice(priority_set) for key in stand_data.index}
+        priority = {str(key): max(priority_set) if stand_data["area"][key] > median 
+                        else random.choice(priority_set[:-1]) for key in stand_data.index}
         priority.update({key + "_r": value for key, value in priority.items()})
 
     print(pref_mat)
@@ -80,7 +82,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                              hall_height: int,
                              output_info: bool = False,
                              multiple_solutions: int = None,
-                             time_limit: int = None) -> tuple[list] | tuple[list[list]]:
+                             time_limit: int = None,
+                             mip_gap: float = 1e-4) -> tuple[list] | tuple[list[list]]:
     '''
     Function used to solve the bin packing problem.
 
@@ -98,6 +101,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         Number of multiple solutions
     time_limit : int
         Time limit in seconds
+    mip_gap : float
+        MIP gap
 
     Returns
     -------
@@ -116,11 +121,11 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     width, height, colors, preference, priority = derive_params(stand_data=stand_data)
 
     fixed = {
-        "aile1":{
+        "aisle1":{
             "x": 0,
             "y": hall_height//2,
             "width": hall_width,
-            "height": 5  # becomes 450 in cm representation
+            "height": 4  # becomes 450 in cm representation
         },
     }
 
@@ -140,13 +145,17 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     if time_limit is not None:
         model.setParam('TimeLimit', time_limit)
 
+    model.setParam('MIPGap', mip_gap)
+
     # DECISION VARIABLES
     U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
     X = model.addVars(I, lb=0, ub=hall_width, vtype=GRB.INTEGER, name="X") # X location of item i
     Y = model.addVars(I, lb=0, ub=hall_height, vtype=GRB.INTEGER, name="Y") # Y location of item i
 
     # Adding fixed objects
-    for key, (x, y, w, h) in fixed.items():
+    for key, value in fixed.items():
+        x, y, w, h = value["x"], value["y"], value["width"], value["height"]
+
         U[f"fixed_{key}"].lb = 1; U[f"fixed_{key}"].ub = 1
         X[f"fixed_{key}"].lb = x; X[f"fixed_{key}"].ub = x
         Y[f"fixed_{key}"].lb = y; Y[f"fixed_{key}"].ub = y
@@ -167,10 +176,11 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # OBJECTIVE FUNCTION
     # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
     M = 100000 # Some Big M to make that part of the equation important 
+    alpha = 1
 
-    model.setObjective(gp.quicksum((U[i] * priority[i] * preference[i, j] * (d_x[i,j] + d_y[i,j])) 
+    model.setObjective(gp.quicksum((U[i] * priority[i] ** alpha * preference[i, j] * (d_x[i,j] + d_y[i,j])) 
                                    for i in I for j in I if i != j and (i,j) in preference.keys() 
-                                   and not (i.startswith("fixed") or j.startswith("fixed"))))
+                                   and not (i.startswith("fixed") or j.startswith("fixed"))), GRB.MINIMIZE)
         # + M * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
 
     # CONSTRAINTS
@@ -260,7 +270,8 @@ def solve_model_phase2(stand_data: pd.DataFrame,
                              hall_height: int,
                              output_info: bool = False,
                              multiple_solutions: int = None,
-                             time_limit: int = None) -> tuple[list] | tuple[list[list]]:
+                             time_limit: int = None,
+                             mip_gap: float = 1e-4) -> tuple[list] | tuple[list[list]]:
     '''
     Function used to solve the bin packing problem.
 
@@ -278,6 +289,8 @@ def solve_model_phase2(stand_data: pd.DataFrame,
         Number of multiple solutions
     time_limit : int
         Time limit in seconds
+    mip_gap : float
+        MIP gap
 
     Returns
     -------
@@ -308,6 +321,8 @@ def solve_model_phase2(stand_data: pd.DataFrame,
 
     if time_limit is not None:
         model.setParam('TimeLimit', time_limit)
+
+    model.setParam('MIPGap', mip_gap)
 
     # DECISION VARIABLES
     U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
@@ -447,16 +462,16 @@ def algorithm(stand_data: pd.DataFrame,
 
             # positions and dimensions
             x_values = {int(i) if "_r" not in i else int(i[:-2]): X[i].X 
-                        for i in used_stands if not i.startswith("fixed")}
+                        for i in used_stands if not i.startswith("fixed_aisle")}
             
             y_values = {int(i) if "_r" not in i else int(i[:-2]): Y[i].X 
-                        for i in used_stands if not i.startswith("fixed")}
+                        for i in used_stands if not i.startswith("fixed_aisle")}
             
             w_values = {int(i) if "_r" not in i else int(i[:-2]): width[i] 
-                        for i in used_stands if not i.startswith("fixed")}
+                        for i in used_stands if not i.startswith("fixed_aisle")}
             
             h_values = {int(i) if "_r" not in i else int(i[:-2]): height[i] 
-                        for i in used_stands if not i.startswith("fixed")}
+                        for i in used_stands if not i.startswith("fixed_aisle")}
 
             list_of_values.append((ofv,
                                    x_values, 
@@ -479,16 +494,16 @@ def algorithm(stand_data: pd.DataFrame,
 
         # positions and dimensions
         x_values = {int(i) if "_r" not in i else int(i[:-2]): X[i].X 
-                    for i in used_stands if not i.startswith("fixed")}
+                    for i in used_stands if not i.startswith("fixed_aisle")}
         
         y_values = {int(i) if "_r" not in i else int(i[:-2]): Y[i].X 
-                    for i in used_stands if not i.startswith("fixed")}
+                    for i in used_stands if not i.startswith("fixed_aisle")}
         
         w_values = {int(i) if "_r" not in i else int(i[:-2]): width[i] 
-                    for i in used_stands if not i.startswith("fixed")}
+                    for i in used_stands if not i.startswith("fixed_aisle")}
         
         h_values = {int(i) if "_r" not in i else int(i[:-2]): height[i] 
-                    for i in used_stands if not i.startswith("fixed")}
+                    for i in used_stands if not i.startswith("fixed_aisle")}
 
         if plot_solution:
             plot_items(x_values=x_values,
