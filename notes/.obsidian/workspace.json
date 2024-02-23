@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "notes_exercise.md",
+                "file": "to_do.md",
                 "mode": "source",
                 "source": false
               }
@@ -69,7 +69,8 @@
       }
     ],
     "direction": "horizontal",
-    "width": 300
+    "width": 300,
+    "collapsed": true
   },
   "right": {
     "id": "927c26d22a047359",
@@ -85,7 +86,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "notes_exercise.md",
+                "file": "to_do.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -102,7 +103,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "notes_exercise.md",
+                "file": "to_do.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               }
@@ -125,7 +126,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "notes_exercise.md"
+                "file": "to_do.md"
               }
             }
           }
@@ -146,14 +147,14 @@
       "command-palette:Open command palette": false
     }
   },
-  "active": "f0a73cfb01aeea2b",
+  "active": "4c54a3637a3fdd17",
   "lastOpenFiles": [
+    "notes_exercise.md",
     "imgs/Pasted image 20240222115207.png",
     "imgs/Pasted image 20240222115140.png",
     "imgs/Pasted image 20240222115053.png",
     "imgs",
     "OF.md",
-    "notes_exercise.md",
     "notes_moritz.md",
     "to_do.md",
     "Pasted image 20240222115207.png",
