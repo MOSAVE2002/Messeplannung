@@ -15,5 +15,3 @@
 
 - Phasen des Algortithmus verknüpfen -> Großen zuerst (Phase 1) + dann kleine (Phase 2) -> TO-DO: Phase 2 + Verknüpfung
 - Wie findet man aus n pseudo-optimalen Lösungen diejenigen Lösungen, die die unterschiedlichsten Variablenkonfigurationen haben
-
-<stand_nr>

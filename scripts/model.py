@@ -8,7 +8,8 @@ import random
 
 def derive_params(stand_data: pd.DataFrame, 
                   pref_mat: dict = None,
-                  priority: dict = None) -> tuple[dict, pd.DataFrame]:
+                  priority: dict = None,
+                  stand_types: str = None) -> tuple[dict, pd.DataFrame]:
     '''
     Function used to derive the data in the form the models needs from the input data.
 
@@ -35,14 +36,60 @@ def derive_params(stand_data: pd.DataFrame,
     # Derive model data from input data
     colors = stand_data['color']
 
-    width = {str(key): value for key, value in stand_data['width'].items()}
-    height = {str(key): value for key, value in stand_data['height'].items()}
+    types = ["r", "e", "k", "b"]
+    if stand_types is None:
+        stand_types = {idx: random.choice(types) 
+                       for idx in stand_data.index}
 
-    wr = {f"{key}_r": value for key, value in height.items()}
-    wr.update(width)
+    width, height = {}, {}
+    for stand_index in stand_data.index:
+        for i in range(1, 9):
+            if stand_types[stand_index] == "b" and i > 2:
+                continue
 
-    hr = {f"{key}_r": value for key, value in width.items()}
-    hr.update(height)
+            elif i % 2 != 0:
+                width[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["width"][stand_index]
+                height[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["height"][stand_index]
+
+            else:
+                width[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["height"][stand_index]
+                height[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["width"][stand_index]
+
+    open_sides = {}
+    for stand_type in types:
+        for number in range(1, 9):
+            if stand_type == "r":
+                if number // 5 == 0:
+                    open_sides[f"{stand_type}{number}"] = [number]
+
+                else:
+                    open_sides[f"{stand_type}{number}"] = [number % 4 + 1]
+
+            elif stand_type == "e":
+                dict_e = {1: (1, 2), 2: (2, 3), 3: (3, 4), 4: (1, 4),
+                          5: (1, 4), 6: (1, 2), 7: (2, 3), 8: (3, 4)}
+
+                open_sides[f"{stand_type}{number}"] = dict_e[number]
+
+            elif stand_type == "k":
+                if number // 5 == 0:
+                    ret = [i for i in range(1, 5)]
+                    ret.remove(number)
+
+                    open_sides[f"{stand_type}{number}"] = ret
+
+                else:
+                    ret = [i for i in range(1, 5)]
+                    ret.remove(number % 4 + 1)
+
+                    open_sides[f"{stand_type}{number}"] = ret
+
+            elif stand_type == "b":
+                if number > 2:
+                    break
+                
+                # All sides are open
+                open_sides[f"{stand_type}{number}"] = [i for i in range(1, 5)]
 
     # Randomly generate the matrix; let's say in 85% of the cases stands don't care
     # about relative positioning; in 10% they want to be next to each other; in 5% they
@@ -60,9 +107,6 @@ def derive_params(stand_data: pd.DataFrame,
 
                     elif random_int > 990:
                         pref_mat[(str(i), str(j))] = 1
-        
-        pref_mat.update({(i + "_r", j + "_r"): value 
-                         for (i, j), value in pref_mat.items()})
 
     priority_set = [1, 2, 3, 4, 5]
     median = stand_data["area"].median()
@@ -70,11 +114,9 @@ def derive_params(stand_data: pd.DataFrame,
     if priority is None:
         priority = {str(key): max(priority_set) if stand_data["area"][key] > median 
                         else random.choice(priority_set[:-1]) for key in stand_data.index}
-        priority.update({key + "_r": value for key, value in priority.items()})
 
-    print(pref_mat)
-
-    return wr, hr, colors, pref_mat, priority
+    print(priority, pref_mat)
+    return width, height, colors, pref_mat, priority, open_sides
 
 
 def solve_model_phase1(stand_data: pd.DataFrame, 
@@ -118,7 +160,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # Derive Params from stand_data
     # preference dict and significance rating per stand needed
     # s_i and p_ij
-    width, height, colors, preference, priority = derive_params(stand_data=stand_data)
+    width, height, colors, preference, priority, open_sides = derive_params(stand_data=stand_data)
 
     fixed = {
         "aisle1":{
@@ -131,6 +173,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     # Set of all stands; double the size of the stands because it also
     # Contains rotated stands
+    unqiue_stand_ids = list(colors.index)
     I = list(width.keys())
     I.extend([f"fixed_{key}" for key in fixed.keys()])
 
@@ -149,8 +192,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     # DECISION VARIABLES
     U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
-    X = model.addVars(I, lb=0, ub=hall_width, vtype=GRB.INTEGER, name="X") # X location of item i
-    Y = model.addVars(I, lb=0, ub=hall_height, vtype=GRB.INTEGER, name="Y") # Y location of item i
+    X = model.addVars(I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="X") # X location of item i
+    Y = model.addVars(I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
 
     # Adding fixed objects
     for key, value in fixed.items():
@@ -173,31 +216,45 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     d_x = model.addVars(I, I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
     d_y = model.addVars(I, I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
 
+    # Binary Variable for Big-M for non-fixed aisles and to check if stand i and stand j are selected
+    gamma = model.addVars(I, I, vtype=GRB.BINARY, name="gamma") # Change I to be better defined
+    mu = model.addVars(I, I, vtype=GRB.BINARY, name="mu") # Change I to be better defined
+    selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
+    delta = model.addVars(I, I, vtype=GRB.BINARY, name="delta")
+    aux_1 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_1")
+    aux_2 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_2")
+    aux_3 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_3")
+    aux_4 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_4")
+
     # OBJECTIVE FUNCTION
     # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
-    M = 100000 # Some Big M to make that part of the equation important 
+    M_0 = 100000 # Some Big M to make that part of the equation important 
     alpha = 1
 
-    model.setObjective(gp.quicksum((U[i] * priority[i] ** alpha * preference[i, j] * (d_x[i,j] + d_y[i,j])) 
-                                   for i in I for j in I if i != j and (i,j) in preference.keys() 
-                                   and not (i.startswith("fixed") or j.startswith("fixed"))), GRB.MINIMIZE)
-        # + M * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
+    # Constraints for non fixed aisles and different types of stands
+    g = 3
+    M_1 = hall_width
+    M_2 = hall_height
+
+    model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (d_x[i,j] + d_y[i,j])) 
+                                   for i in I for j in I if i != j and (i.split("_")[0], j.split("_")[0]) in preference.keys() and not (i.startswith("fixed") 
+                                                                            or j.startswith("fixed"))), GRB.MINIMIZE)
+                                   # + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
 
     # CONSTRAINTS
     model.addConstrs(xw[i] == width[i] * U[i] for i in I) 
     model.addConstrs(yh[i] == height[i] * U[i] for i in I)
                 
     # Only one of non-rotated/rotated pair can be used
-    model.addConstrs(U[i] + U[i + "_r"] == 1 for i in I 
-                     if "_r" not in i and not i.startswith("fixed")) 
-    # model.addConstrs(U[i] + U[i + "_r"] <= 1 for i in I if "_r" not in i) 
+    model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
+                                        for u in unqiue_stand_ids) 
 
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
-    model.addConstrs(X[i] + xw[i] <= hall_width 
+    model.addConstrs(X[i] + xw[i] <= hall_width * U[i]
                      for i in I) 
     
-    model.addConstrs(Y[i] + yh[i] <= hall_height 
+    model.addConstrs(Y[i] + yh[i] <= hall_height * U[i]
                      for i in I)
     
     model.addConstrs(X[i] - X[j] + hall_width * l[i,j] <= hall_width - xw[i] 
@@ -206,32 +263,142 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     model.addConstrs(Y[i] - Y[j] + hall_height * b[i,j] <= hall_height - yh[i] 
                      for i in I for j in I if i != j) 
     
-    model.addConstrs(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1 
+    model.addConstrs(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1
                      for i in I for j in I if i != j)
     
-    # ???
-    model.addConstr(gp.quicksum([width[i] * height[i] * U[i] for i in I]) 
-                    <= hall_width * hall_height)
+    # # ???
+    # model.addConstr(gp.quicksum([width[i] * height[i] * U[i] for i in I]) 
+    #                 <= hall_width * hall_height)
     
     # Constraints to calculate distance d_x and d_y
     # from the center of each rectangle to the center of the other
     # d_x
-    model.addConstrs(d_x[i,j] >= X[i] - X[j] + (width[i] - width[j])/2 
-                     for i in I for j in I if i != j and (i,j) in preference.keys()
+    model.addConstrs(d_x[i,j] >= X[i] - X[j] + (width[i] - width[j])/2
+                     for i in I for j in I if i != j 
                      and not (i.startswith("fixed") or j.startswith("fixed")))
     
-    model.addConstrs(d_x[i,j] >= X[j] - X[i] + (width[j] - width[i])/2 
-                     for i in I for j in I if i != j and (i,j) in preference.keys()
+    model.addConstrs(d_x[i,j] >= X[j] - X[i] + (width[j] - width[i])/2
+                     for i in I for j in I if i != j
                      and not (i.startswith("fixed") or j.startswith("fixed")))
 
     # d_y
-    model.addConstrs(d_y[i,j] >= Y[i] - Y[j] + (height[i] - height[j])/2 
-                     for i in I for j in I if i != j and (i,j) in preference.keys()
+    model.addConstrs(d_y[i,j] >= Y[i] - Y[j] + (height[i] - height[j])/2
+                     for i in I for j in I if i != j
                      and not (i.startswith("fixed") or j.startswith("fixed")))
     
-    model.addConstrs(d_y[i,j] >= Y[j] - Y[i] + (height[j] - height[i])/2 
-                     for i in I for j in I if i != j and (i,j) in preference.keys()
+    model.addConstrs(d_y[i,j] >= Y[j] - Y[i] + (height[j] - height[i])/2
+                     for i in I for j in I if i != j
                      and not (i.startswith("fixed") or j.startswith("fixed")))
+    
+    # Upper limit for d_x and d_y in order to disallow them 
+    # influencing the OF when selected_ij != 1
+    # model.addConstrs(d_x[i,j] <= M_1 * selected[i,j]
+    #                  for i in I for j in I if i != j)
+    
+    # model.addConstrs(d_y[i,j] <= M_2 * selected[i,j]
+    #                  for i in I for j in I if i != j)
+
+    ### BESCHRÄNKEN DER SETS IN DEN BIG-Ms UND CONSTRAINTS, AUßERDEM ÜBERLEGEN WIE MAN U[i]/U[j] EINBAUEN MUSS ###
+    ### VERWENDUNG VON OPEN_SIDES DICT ###
+    # Big-M gamma binary
+    model.addConstrs(Y[j] - (Y[i] - g) <= M_1 * aux_1[i, j] 
+                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+
+    model.addConstrs(Y[j] - (Y[i] + height[i] + g) <= -M_1 * aux_2[i, j] 
+                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+
+    model.addConstrs(Y[j] - (Y[i] - g) >= -M_1 * (1 - aux_1[i, j]) 
+                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+
+    model.addConstrs(Y[j] - (Y[i] + height[i] + g) <= (1 - M_1 * aux_2[i, j]) 
+                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+
+    model.addConstrs(gamma[i, j] + 1 >= aux_1[i, j] + aux_2[i, j]
+                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
+    
+    model.addConstrs(gamma[i, j] <= aux_1[i, j] for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
+    
+    model.addConstrs(gamma[i, j] <= aux_2[i, j] for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
+
+    # # Big-M mu binary
+    # model.addConstrs(X[j] - (X[i] - g) <= M_2 * aux_3[i, j] 
+    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
+
+    # model.addConstrs(X[j] - (X[i] + width[i] + g) <= -M_2 * aux_4[i, j] 
+    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
+    #
+    # model.addConstrs(X[j] - (X[i] - g) >= -M_2 * (1 - aux_3[i, j]) 
+    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
+    #
+    # model.addConstrs(X[j] - (X[i] + width[i] + g) <= (1 - M_2 * aux_4[i, j]) 
+    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
+    #
+    # model.addConstrs(mu[i, j] + 1 >= aux_3[i, j] + aux_4[i, j]
+    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]]))
+    # model.addConstrs(mu[i, j] <= aux_3[i, j] for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
+    #
+    # model.addConstrs(mu[i, j] <= aux_4[i, j] for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
+    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]]))
+    
+    # # Selected binary 
+    # model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
+    #                  for i in I for j in I if i != j 
+    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+    
+    # model.addConstrs(selected[i, j] <= U[i] 
+    #                  for i in I for j in I if i != j 
+    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+    
+    # model.addConstrs(selected[i, j] <= U[j] 
+    #                  for i in I for j in I if i != j 
+    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+
+    # Delta Binary
+    model.addConstrs(delta[i, j] + 1 >=  gamma[i, j] - l[i, j] # selected[i, j] +
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+    
+    model.addConstrs(delta[i, j] <= (1 - l[i, j]) 
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+    
+    model.addConstrs(delta[i, j] <= gamma[i, j] 
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+    
+    # model.addConstrs(delta[i, j] <= selected[i, j] 
+    #                  for i in I for j in I if i != j 
+    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+
+    # Type 1
+    model.addConstrs(d_x[i, j] - (width[i] + width[j])/2 >= g * delta[i, j]
+                     for i in I for j in I if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
+                     and 1 in open_sides[i.split("_")[1]]) 
+
+    # Type 2
+    # model.addConstr((1 - b[i, j]) * (Y[i] - (Y[j] + height[j])) >= g * (1 - b[i, j]) * mu[i, j] 
+    #                 for i in I for j in I if 2 in open_sides[i.split("_")[1]])
+
+    # Type 3
+    # model.addConstrs(l[i, j] * (X[j] - (X[i] + width[i])) >= g * l[i, j] * gamma[i, j] 
+    #                  for i in I for j in I if 3 in open_sides[i.split("_")[1]])
+
+    # Type 4
+    # model.addConstrs(b[i, j] * (Y[j] - (Y[i] + height[i])) >= g * b[i, j] * mu[i, j] 
+    #                  for i in I for j in I if 4 in open_sides[i.split("_")[1]])
     
     if multiple_solutions is not None:
         # Limit how many solutions to collect
@@ -265,9 +432,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     return model, X, Y, U, colors, width, height, I
 
 
-def solve_model_phase2(stand_data: pd.DataFrame, 
-                             hall_width: int, 
-                             hall_height: int,
+def solve_model_phase2(model, X, Y, U, width, height, I, priority, preference,
                              output_info: bool = False,
                              multiple_solutions: int = None,
                              time_limit: int = None,
@@ -303,19 +468,6 @@ def solve_model_phase2(stand_data: pd.DataFrame,
         ofv, x_values, y_values, w_values, h_values, colors, W, H
     
     '''
-    # Derive Params from stand_data
-    # preference dict and significance rating per stand needed
-    # s_i and p_ij
-    width, height, colors, preference, priority = derive_params(stand_data=stand_data)
-
-    # Set of all stands; double the size of the stands because it also
-    # Contains rotated stands
-    I = width.keys()
-    number_of_stands = len(I)//2
-
-    # Create the Gurobi model
-    model = gp.Model()
-
     # Set parameters
     model.setParam('OutputFlag', 1 if output_info else 0)
 
@@ -428,7 +580,8 @@ def algorithm(stand_data: pd.DataFrame,
               output_info: bool = False,
               multiple_solutions: int = None,
               time_limit: int = None,
-              plot_solution: bool = True) -> tuple[list] | tuple[list[list]]:
+              plot_solution: bool = True,
+              mip_gap: float = 1e-4) -> tuple[list] | tuple[list[list]]:
     # Calculate area
     stand_data["area"] = stand_data["width"] * stand_data["height"]
 
@@ -445,7 +598,8 @@ def algorithm(stand_data: pd.DataFrame,
                                                 hall_height=hall_height,
                                                 output_info=output_info,
                                                 multiple_solutions=multiple_solutions,
-                                                time_limit=time_limit)
+                                                time_limit=time_limit,
+                                                mip_gap=mip_gap)
 
     if multiple_solutions is not None:
         # Print number of solutions stored
@@ -461,17 +615,17 @@ def algorithm(stand_data: pd.DataFrame,
             ofv = model.PoolObjVal
 
             # positions and dimensions
-            x_values = {int(i) if "_r" not in i else int(i[:-2]): X[i].X 
-                        for i in used_stands if not i.startswith("fixed_aisle")}
+            x_values = {int(stand.split("_")[0]): X[stand].Xn 
+                        for stand in used_stands if not stand.startswith("fixed_aisle")}
             
-            y_values = {int(i) if "_r" not in i else int(i[:-2]): Y[i].X 
-                        for i in used_stands if not i.startswith("fixed_aisle")}
+            y_values = {int(stand.split("_")[0]): Y[stand].Xn 
+                        for stand in used_stands if not stand.startswith("fixed_aisle")}
             
-            w_values = {int(i) if "_r" not in i else int(i[:-2]): width[i] 
-                        for i in used_stands if not i.startswith("fixed_aisle")}
+            w_values = {int(stand.split("_")[0]): width[stand] 
+                        for stand in used_stands if not stand.startswith("fixed_aisle")}
             
-            h_values = {int(i) if "_r" not in i else int(i[:-2]): height[i] 
-                        for i in used_stands if not i.startswith("fixed_aisle")}
+            h_values = {int(stand.split("_")[0]): height[stand] 
+                        for stand in used_stands if not stand.startswith("fixed_aisle")}
 
             list_of_values.append((ofv,
                                    x_values, 
@@ -493,17 +647,17 @@ def algorithm(stand_data: pd.DataFrame,
         ofv = model.ObjVal
 
         # positions and dimensions
-        x_values = {int(i) if "_r" not in i else int(i[:-2]): X[i].X 
-                    for i in used_stands if not i.startswith("fixed_aisle")}
+        x_values = {int(stand.split("_")[0]): X[stand].X 
+                    for stand in used_stands if not stand.startswith("fixed_aisle")}
         
-        y_values = {int(i) if "_r" not in i else int(i[:-2]): Y[i].X 
-                    for i in used_stands if not i.startswith("fixed_aisle")}
+        y_values = {int(stand.split("_")[0]): Y[stand].X 
+                    for stand in used_stands if not stand.startswith("fixed_aisle")}
         
-        w_values = {int(i) if "_r" not in i else int(i[:-2]): width[i] 
-                    for i in used_stands if not i.startswith("fixed_aisle")}
+        w_values = {int(stand.split("_")[0]): width[stand] 
+                    for stand in used_stands if not stand.startswith("fixed_aisle")}
         
-        h_values = {int(i) if "_r" not in i else int(i[:-2]): height[i] 
-                    for i in used_stands if not i.startswith("fixed_aisle")}
+        h_values = {int(stand.split("_")[0]): height[stand] 
+                    for stand in used_stands if not stand.startswith("fixed_aisle")}
 
         if plot_solution:
             plot_items(x_values=x_values,
@@ -599,3 +753,4 @@ if __name__ == '__main__':
 
     print(params[3])
     print(params[4])
+    print(params[5])
