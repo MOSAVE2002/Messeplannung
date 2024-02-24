@@ -218,13 +218,13 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     # Binary Variable for Big-M for non-fixed aisles and to check if stand i and stand j are selected
     gamma = model.addVars(I, I, vtype=GRB.BINARY, name="gamma") # Change I to be better defined
-    mu = model.addVars(I, I, vtype=GRB.BINARY, name="mu") # Change I to be better defined
-    selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
+    # mu = model.addVars(I, I, vtype=GRB.BINARY, name="mu") # Change I to be better defined
+    # selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
     delta = model.addVars(I, I, vtype=GRB.BINARY, name="delta")
     aux_1 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_1")
     aux_2 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_2")
-    aux_3 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_3")
-    aux_4 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_4")
+    # aux_3 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_3")
+    # aux_4 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_4")
 
     # OBJECTIVE FUNCTION
     # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
@@ -257,10 +257,10 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     model.addConstrs(Y[i] + yh[i] <= hall_height * U[i]
                      for i in I)
     
-    model.addConstrs(X[i] - X[j] + hall_width * l[i,j] <= hall_width - xw[i] 
+    model.addConstrs(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width
                      for i in I for j in I if i != j)
        
-    model.addConstrs(Y[i] - Y[j] + hall_height * b[i,j] <= hall_height - yh[i] 
+    model.addConstrs(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height
                      for i in I for j in I if i != j) 
     
     model.addConstrs(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1
@@ -273,20 +273,20 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # Constraints to calculate distance d_x and d_y
     # from the center of each rectangle to the center of the other
     # d_x
-    model.addConstrs(d_x[i,j] >= X[i] - X[j] + (width[i] - width[j])/2
+    model.addConstrs(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2
                      for i in I for j in I if i != j 
                      and not (i.startswith("fixed") or j.startswith("fixed")))
     
-    model.addConstrs(d_x[i,j] >= X[j] - X[i] + (width[j] - width[i])/2
+    model.addConstrs(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2
                      for i in I for j in I if i != j
                      and not (i.startswith("fixed") or j.startswith("fixed")))
 
     # d_y
-    model.addConstrs(d_y[i,j] >= Y[i] - Y[j] + (height[i] - height[j])/2
+    model.addConstrs(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2
                      for i in I for j in I if i != j
                      and not (i.startswith("fixed") or j.startswith("fixed")))
     
-    model.addConstrs(d_y[i,j] >= Y[j] - Y[i] + (height[j] - height[i])/2
+    model.addConstrs(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2
                      for i in I for j in I if i != j
                      and not (i.startswith("fixed") or j.startswith("fixed")))
     
@@ -305,7 +305,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                      for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
                       and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
 
-    model.addConstrs(Y[j] - (Y[i] + height[i] + g) <= -M_1 * aux_2[i, j] 
+    model.addConstrs(Y[j] - (Y[i] + yh[i] + g) <= -M_1 * aux_2[i, j] 
                      for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
                       and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
 
@@ -313,7 +313,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                      for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
                       and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
 
-    model.addConstrs(Y[j] - (Y[i] + height[i] + g) <= (1 - M_1 * aux_2[i, j]) 
+    model.addConstrs(Y[j] - (Y[i] + yh[i] + g) <= (1 - M_1 * aux_2[i, j]) 
                      for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
                       and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
 
@@ -384,7 +384,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
 
     # Type 1
-    model.addConstrs(d_x[i, j] - (width[i] + width[j])/2 >= g * delta[i, j]
+    model.addConstrs(d_x[i, j] - (xw[i] + xw[j])/2 >= g * delta[i, j]
                      for i in I for j in I if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
                      and 1 in open_sides[i.split("_")[1]]) 
 
