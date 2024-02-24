@@ -43,7 +43,7 @@ def derive_params(stand_data: pd.DataFrame,
 
     width, height = {}, {}
     for stand_index in stand_data.index:
-        for i in range(1, 9):
+        for i in range(1, 2):
             if stand_types[stand_index] == "b" and i > 2:
                 continue
 
@@ -57,7 +57,7 @@ def derive_params(stand_data: pd.DataFrame,
 
     open_sides = {}
     for stand_type in types:
-        for number in range(1, 9):
+        for number in range(1, 2):
             if stand_type == "r":
                 if number // 5 == 0:
                     open_sides[f"{stand_type}{number}"] = [number]
@@ -298,8 +298,6 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # model.addConstrs(d_y[i,j] <= M_2 * selected[i,j]
     #                  for i in I for j in I if i != j)
 
-    ### BESCHRÄNKEN DER SETS IN DEN BIG-Ms UND CONSTRAINTS, AUßERDEM ÜBERLEGEN WIE MAN U[i]/U[j] EINBAUEN MUSS ###
-    ### VERWENDUNG VON OPEN_SIDES DICT ###
     # Big-M gamma binary
     model.addConstrs(Y[j] - (Y[i] - g) <= M_1 * aux_1[i, j] 
                      for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
