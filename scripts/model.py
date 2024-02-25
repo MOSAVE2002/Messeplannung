@@ -31,19 +31,30 @@ def derive_params(stand_data: pd.DataFrame,
         wr, hr, colors, pref_mat, priority
     '''
     # Setting a seed
-    # random.seed(1337)
-
-    # Derive model data from input data
-    colors = stand_data['color']
+    random.seed(1337)
 
     types = ["r", "e", "k", "b"]
     if stand_types is None:
         stand_types = {idx: random.choice(types) 
                        for idx in stand_data.index}
 
+    # Change colors to represent the stand type
+    for key, value in stand_types.items():
+        if value == "r"
+            colors[key] = "red"
+        
+        elif value == "e"
+            colors[key] = "yellow"
+        
+        elif value == "k"
+            colors[key] = "green"
+        
+        elif value == "b"
+            colors[key] = "blue"
+
     width, height = {}, {}
     for stand_index in stand_data.index:
-        for i in range(1, 3):
+        for i in range(1, 9):
             if stand_types[stand_index] == "b" and i > 2:
                 continue
 
@@ -57,7 +68,7 @@ def derive_params(stand_data: pd.DataFrame,
 
     open_sides = {}
     for stand_type in types:
-        for number in range(1, 3):
+        for number in range(1, 9):
             if stand_type == "r":
                 if number // 5 == 0:
                     open_sides[f"{stand_type}{number}"] = [number]
@@ -91,9 +102,7 @@ def derive_params(stand_data: pd.DataFrame,
                 # All sides are open
                 open_sides[f"{stand_type}{number}"] = [i for i in range(1, 5)]
 
-    # Randomly generate the matrix; let's say in 85% of the cases stands don't care
-    # about relative positioning; in 10% they want to be next to each other; in 5% they
-    # want to be as far apart as possible
+    # Randomly generate the preference matrix
     if pref_mat is None:
         pref_mat = dict()
 
@@ -108,6 +117,7 @@ def derive_params(stand_data: pd.DataFrame,
                     elif random_int > 950:
                         pref_mat[(str(i), str(j))] = 1
 
+    # Randomly generate the priority matrix
     priority_set = [1, 2, 3, 4, 5]
     median = stand_data["area"].median()
     
@@ -162,6 +172,12 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # s_i and p_ij
     width, height, colors, preference, priority, open_sides = derive_params(stand_data=stand_data)
 
+    M_0 = 1000000 # Some Big M to make that part of the equation important 
+    alpha = 1
+
+    # Unfixed aisle width
+    g = 3
+
     fixed = {
         "aisle1":{
             "x": 0,
@@ -173,7 +189,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     # Set of all stands; double the size of the stands because it also
     # Contains rotated stands
-    unique_stand_ids = list(colors.index)
+    unique_stand_ids = list(colors.keys())
     I = list(width.keys())
     I.extend([f"fixed_{key}" for key in fixed.keys()])
 
@@ -205,8 +221,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         width[f"fixed_{key}"] = w; height[f"fixed_{key}"] = h
 
     # VARIABLES
-    xw = model.addVars(I, lb=0, ub=max(width.values()), vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
-    yh = model.addVars(I, lb=0, ub=max(height.values()), vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
+    xw = model.addVars(I, lb=0, ub=max(width.values()) + 2 * g, vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
+    yh = model.addVars(I, lb=0, ub=max(height.values()) + 2 * g, vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
     
     # Define the binary variables to indicate whether two items overlap
     l = model.addVars(I, I, vtype=GRB.BINARY, name="l") # lij = 1 if i is left of j, 0 otherwise 
@@ -219,23 +235,15 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     z_dist = model.addVars(I, I, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
 
     # OBJECTIVE FUNCTION
-    # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
-    M_0 = 1000000 # Some Big M to make that part of the equation important 
-    alpha = 1
-
-    # Constraints for non fixed aisles and different types of stands
-    g = 3
-
     model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
                                    for i in I for j in I if i != j 
                                    and (i.split("_")[0], j.split("_")[0]) in preference.keys()
                                    and not (i.startswith("fixed") or j.startswith("fixed")))
-                                   + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))
+                                   #+ M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))
                                    , gp.GRB.MINIMIZE)
 
-    # CONSTRAINTS
-    # Only one of non-rotated/rotated pair can be used 
-    model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
+    # CONSTRAINTS 
+    model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
                                         for u in unique_stand_ids)
          
     # Ensures that two items do not overlap
@@ -577,8 +585,8 @@ def algorithm(stand_data: pd.DataFrame,
         # GET VARIABLES AND SOLUTION
         used_stands = [i for i in I if U[i].X == 1]
         print(f"used_stands: {[int(stand.split('_')[0]) for stand in used_stands if not stand.startswith('fixed_aisle')]}")
-        print(f"I: {list(colors.index)}")
-        print(f"Unused stands: {set(list(colors.index)) - set([int(stand.split('_')[0]) for stand in used_stands if not stand.startswith('fixed_aisle')])}")
+        print(f"I: {list(colors.keys())}")
+        print(f"Unused stands: {set(list(colors.keys())) - set([int(stand.split('_')[0]) for stand in used_stands if not stand.startswith('fixed_aisle')])}")
         ofv = model.ObjVal
 
         # positions and dimensions
