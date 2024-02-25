@@ -31,7 +31,7 @@ def derive_params(stand_data: pd.DataFrame,
         wr, hr, colors, pref_mat, priority
     '''
     # Setting a seed
-    random.seed(1337)
+    # random.seed(1337)
 
     # Derive model data from input data
     colors = stand_data['color']
@@ -102,10 +102,10 @@ def derive_params(stand_data: pd.DataFrame,
                 if i != j:
                     random_int = random.randint(1, 1000)
 
-                    if random_int > 997:
+                    if random_int > 980:
                         pref_mat[(str(i), str(j))] = -1
 
-                    elif random_int > 990:
+                    elif random_int > 950:
                         pref_mat[(str(i), str(j))] = 1
 
     priority_set = [1, 2, 3, 4, 5]
@@ -215,6 +215,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # For distance
     d_x = model.addVars(I, I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
     d_y = model.addVars(I, I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
+    selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
+    z_dist = model.addVars(I, I, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
 
     # OBJECTIVE FUNCTION
     # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
@@ -224,10 +226,12 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # Constraints for non fixed aisles and different types of stands
     g = 3
 
-    model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (d_x[i,j] + d_y[i,j])) 
-                                   for i in I for j in I if i != j and (i.split("_")[0], j.split("_")[0]) in preference.keys() and not (i.startswith("fixed") 
-                                                                            or j.startswith("fixed")))
-                                   + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
+    model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+                                   for i in I for j in I if i != j 
+                                   and (i.split("_")[0], j.split("_")[0]) in preference.keys()
+                                   and not (i.startswith("fixed") or j.startswith("fixed")))
+                                   + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))
+                                   , gp.GRB.MINIMIZE)
 
     # CONSTRAINTS
     # Only one of non-rotated/rotated pair can be used 
@@ -305,7 +309,29 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                         model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
                 
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
+
+    # Selected binary 
+    model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
     
+    model.addConstrs(selected[i, j] <= U[i] 
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+    
+    model.addConstrs(selected[i, j] <= U[j] 
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+
+    model.addConstrs(z_dist[i, j] <= (hall_width + hall_height) * selected[i, j]
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+
+    model.addConstrs(z_dist[i, j] <= d_x[i, j] + d_y[i, j]
+                     for i in I for j in I if i != j 
+                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+
+    # OPTIMIZATION
     if multiple_solutions is not None:
         # Limit how many solutions to collect
         # Standard Value 1024

@@ -15,10 +15,12 @@
 # Upper limit for d_x and d_y in order to disallow them 
     # influencing the OF when selected_ij != 1
     # model.addConstrs(d_x[i,j] <= M_1 * selected[i,j]
-    #                  for i in I for j in I if i != j)
+    #                  for i in I for j in I if i != j
+                       and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
     
     # model.addConstrs(d_y[i,j] <= M_2 * selected[i,j]
-    #                  for i in I for j in I if i != j)
+    #                  for i in I for j in I if i != j
+                       and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
 
     # # Selected binary 
     # model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
