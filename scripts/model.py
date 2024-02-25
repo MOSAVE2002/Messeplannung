@@ -43,7 +43,7 @@ def derive_params(stand_data: pd.DataFrame,
 
     width, height = {}, {}
     for stand_index in stand_data.index:
-        for i in range(1, 2):
+        for i in range(1, 3):
             if stand_types[stand_index] == "b" and i > 2:
                 continue
 
@@ -57,7 +57,7 @@ def derive_params(stand_data: pd.DataFrame,
 
     open_sides = {}
     for stand_type in types:
-        for number in range(1, 2):
+        for number in range(1, 3):
             if stand_type == "r":
                 if number // 5 == 0:
                     open_sides[f"{stand_type}{number}"] = [number]
