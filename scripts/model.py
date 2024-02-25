@@ -173,7 +173,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     # Set of all stands; double the size of the stands because it also
     # Contains rotated stands
-    unqiue_stand_ids = list(colors.index)
+    unique_stand_ids = list(colors.index)
     I = list(width.keys())
     I.extend([f"fixed_{key}" for key in fixed.keys()])
 
@@ -216,187 +216,95 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     d_x = model.addVars(I, I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
     d_y = model.addVars(I, I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
 
-    # Binary Variable for Big-M for non-fixed aisles and to check if stand i and stand j are selected
-    gamma = model.addVars(I, I, vtype=GRB.BINARY, name="gamma") # Change I to be better defined
-    # mu = model.addVars(I, I, vtype=GRB.BINARY, name="mu") # Change I to be better defined
-    # selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
-    delta = model.addVars(I, I, vtype=GRB.BINARY, name="delta")
-    aux_1 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_1")
-    aux_2 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_2")
-    # aux_3 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_3")
-    # aux_4 = model.addVars(I, I, vtype=GRB.BINARY, name="aux_4")
-
     # OBJECTIVE FUNCTION
     # model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
-    M_0 = 100000 # Some Big M to make that part of the equation important 
+    M_0 = 1000000 # Some Big M to make that part of the equation important 
     alpha = 1
 
     # Constraints for non fixed aisles and different types of stands
     g = 3
-    M_1 = hall_width
-    M_2 = hall_height
 
     model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (d_x[i,j] + d_y[i,j])) 
                                    for i in I for j in I if i != j and (i.split("_")[0], j.split("_")[0]) in preference.keys() and not (i.startswith("fixed") 
-                                                                            or j.startswith("fixed"))), GRB.MINIMIZE)
-                                   # + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
+                                                                            or j.startswith("fixed")))
+                                   + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
 
     # CONSTRAINTS
-    model.addConstrs(xw[i] == width[i] * U[i] for i in I) 
-    model.addConstrs(yh[i] == height[i] * U[i] for i in I)
-                
-    # Only one of non-rotated/rotated pair can be used
-    model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
-                                        for u in unqiue_stand_ids) 
-
+    # Only one of non-rotated/rotated pair can be used 
+    model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
+                                        for u in unique_stand_ids)
+         
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
-    model.addConstrs(X[i] + xw[i] <= hall_width * U[i]
-                     for i in I) 
-    
-    model.addConstrs(Y[i] + yh[i] <= hall_height * U[i]
-                     for i in I)
-    
-    model.addConstrs(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width
-                     for i in I for j in I if i != j)
-       
-    model.addConstrs(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height
-                     for i in I for j in I if i != j) 
-    
-    model.addConstrs(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1
-                     for i in I for j in I if i != j)
-    
-    # # ???
-    # model.addConstr(gp.quicksum([width[i] * height[i] * U[i] for i in I]) 
-    #                 <= hall_width * hall_height)
-    
-    # Constraints to calculate distance d_x and d_y
-    # from the center of each rectangle to the center of the other
-    # d_x
-    model.addConstrs(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2
-                     for i in I for j in I if i != j 
-                     and not (i.startswith("fixed") or j.startswith("fixed")))
-    
-    model.addConstrs(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2
-                     for i in I for j in I if i != j
-                     and not (i.startswith("fixed") or j.startswith("fixed")))
+    for i in I:
+        free = open_sides[i.split("_")[1]] if i.split("_")[1] in open_sides.keys() else []
 
-    # d_y
-    model.addConstrs(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2
-                     for i in I for j in I if i != j
-                     and not (i.startswith("fixed") or j.startswith("fixed")))
-    
-    model.addConstrs(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2
-                     for i in I for j in I if i != j
-                     and not (i.startswith("fixed") or j.startswith("fixed")))
-    
-    # Upper limit for d_x and d_y in order to disallow them 
-    # influencing the OF when selected_ij != 1
-    # model.addConstrs(d_x[i,j] <= M_1 * selected[i,j]
-    #                  for i in I for j in I if i != j)
-    
-    # model.addConstrs(d_y[i,j] <= M_2 * selected[i,j]
-    #                  for i in I for j in I if i != j)
+        if 1 in free or 3 in free:
+            if 1 in free:
+                X[i].lb = g
+                model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
+            else:
+                model.addConstr(X[i] + xw[i] <= hall_width * U[i])
 
-    # Big-M gamma binary
-    model.addConstrs(Y[j] - (Y[i] - g) <= M_1 * aux_1[i, j] 
-                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+            if 3 in free:
+                X[i].ub = hall_width - g
 
-    model.addConstrs(Y[j] - (Y[i] + yh[i] + g) <= -M_1 * aux_2[i, j] 
-                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+            if 1 in free and 3 in free:
+                model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
+            else:
+                model.addConstr(xw[i] == (width[i] + g) * U[i]) # g
+        else:
+            model.addConstr(X[i]+ xw[i] <= hall_width * U[i])
+            model.addConstr(xw[i] == width[i] * U[i])
 
-    model.addConstrs(Y[j] - (Y[i] - g) >= -M_1 * (1 - aux_1[i, j]) 
-                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+        if 2 in free or 4 in free:
+            if 2 in free:
+                Y[i].lb = g
+                model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
+            else:
+                model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
 
-    model.addConstrs(Y[j] - (Y[i] + yh[i] + g) <= (1 - M_1 * aux_2[i, j]) 
-                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]])) 
+            if 4 in free:
+                Y[i].ub = hall_height - g
 
-    model.addConstrs(gamma[i, j] + 1 >= aux_1[i, j] + aux_2[i, j]
-                     for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
-    
-    model.addConstrs(gamma[i, j] <= aux_1[i, j] for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
-    
-    model.addConstrs(gamma[i, j] <= aux_2[i, j] for i in I for j in I if i != j and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                      and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
+            if 2 in free and 4 in free:
+                model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
 
-    # # Big-M mu binary
-    # model.addConstrs(X[j] - (X[i] - g) <= M_2 * aux_3[i, j] 
-    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
+            else:
+                model.addConstr(yh[i] == (height[i] + g) * U[i]) # g
+        else:
+            model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
+            model.addConstr(yh[i] == height[i] * U[i])
 
-    # model.addConstrs(X[j] - (X[i] + width[i] + g) <= -M_2 * aux_4[i, j] 
-    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
-    #
-    # model.addConstrs(X[j] - (X[i] - g) >= -M_2 * (1 - aux_3[i, j]) 
-    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
-    #
-    # model.addConstrs(X[j] - (X[i] + width[i] + g) <= (1 - M_2 * aux_4[i, j]) 
-    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]])) 
-    #
-    # model.addConstrs(mu[i, j] + 1 >= aux_3[i, j] + aux_4[i, j]
-    #                  for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]]))
-    # model.addConstrs(mu[i, j] <= aux_3[i, j] for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (1 in open_sides[i.split("_")[1]] or 3 in open_sides[i.split("_")[1]]))
-    #
-    # model.addConstrs(mu[i, j] <= aux_4[i, j] for i in I for j in I if i != j and not (i.startswith("fixed") or j.startswith("fixed")) 
-    #                  and (2 in open_sides[i.split("_")[1]] or 4 in open_sides[i.split("_")[1]]))
-    
-    # # Selected binary 
-    # model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
-    #                  for i in I for j in I if i != j 
-    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
-    
-    # model.addConstrs(selected[i, j] <= U[i] 
-    #                  for i in I for j in I if i != j 
-    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
-    
-    # model.addConstrs(selected[i, j] <= U[j] 
-    #                  for i in I for j in I if i != j 
-    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+        for j in I:
+            if i != j:
+                if 1 in free:
+                    model.addConstr((X[i] - g) - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width) # X[i] - g
 
-    # Delta Binary
-    model.addConstrs(delta[i, j] + 1 >=  gamma[i, j] - l[i, j] # selected[i, j] +
-                     for i in I for j in I if i != j 
-                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
-    
-    model.addConstrs(delta[i, j] <= (1 - l[i, j]) 
-                     for i in I for j in I if i != j 
-                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
-    
-    model.addConstrs(delta[i, j] <= gamma[i, j] 
-                     for i in I for j in I if i != j 
-                     and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
-    
-    # model.addConstrs(delta[i, j] <= selected[i, j] 
-    #                  for i in I for j in I if i != j 
-    #                  and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_x[i,j] >= (X[i] - g) - X[j] + (xw[i] - xw[j])/2)
+                        model.addConstr(d_x[i,j] >= X[j] - (X[i] - g) + (xw[j] - xw[i])/2)
+                else:
+                    model.addConstr(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width)
 
-    # Type 1
-    model.addConstrs(d_x[i, j] - (xw[i] + xw[j])/2 >= g * delta[i, j]
-                     for i in I for j in I if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")) 
-                     and 1 in open_sides[i.split("_")[1]]) 
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
+                        model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2)
 
-    # Type 2
-    # model.addConstr((1 - b[i, j]) * (Y[i] - (Y[j] + height[j])) >= g * (1 - b[i, j]) * mu[i, j] 
-    #                 for i in I for j in I if 2 in open_sides[i.split("_")[1]])
+                if 2 in free:
+                    model.addConstr((Y[i] - g) - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
-    # Type 3
-    # model.addConstrs(l[i, j] * (X[j] - (X[i] + width[i])) >= g * l[i, j] * gamma[i, j] 
-    #                  for i in I for j in I if 3 in open_sides[i.split("_")[1]])
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_y[i,j] >= (Y[i] - g) - Y[j] + (yh[i] - yh[j])/2)
+                        model.addConstr(d_y[i,j] >= Y[j] - (Y[i] - g) + (yh[j] - yh[i])/2)
+                else:
+                    model.addConstr(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height)
 
-    # Type 4
-    # model.addConstrs(b[i, j] * (Y[j] - (Y[i] + height[i])) >= g * b[i, j] * mu[i, j] 
-    #                  for i in I for j in I if 4 in open_sides[i.split("_")[1]])
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
+                        model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
+                
+                model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
     
     if multiple_solutions is not None:
         # Limit how many solutions to collect
@@ -642,6 +550,9 @@ def algorithm(stand_data: pd.DataFrame,
     else:
         # GET VARIABLES AND SOLUTION
         used_stands = [i for i in I if U[i].X == 1]
+        print(f"used_stands: {[int(stand.split('_')[0]) for stand in used_stands if not stand.startswith('fixed_aisle')]}")
+        print(f"I: {list(colors.index)}")
+        print(f"Unused stands: {set(list(colors.index)) - set([int(stand.split('_')[0]) for stand in used_stands if not stand.startswith('fixed_aisle')])}")
         ofv = model.ObjVal
 
         # positions and dimensions
