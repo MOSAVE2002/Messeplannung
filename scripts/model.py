@@ -39,10 +39,14 @@ def derive_params(stand_data: pd.DataFrame,
                        for idx in stand_data.index}
 
     colors = {}
+    # {"Rot": "Reihenstand", 
+    # "Orange": "Eckstand", 
+    # "Grün": "Kopfstand", 
+    # "Blau": "Blockstand"}
     # Change colors to represent the stand type
     for key, value in stand_types.items():
         if value == "r":
-            colors[str(key)] = "tab:red" # Reihenstand
+            colors[str(key)] = "tab:red" # Reihenstand 
         
         elif value == "e":
             colors[str(key)] = "tab:orange" # Eckstand
@@ -112,10 +116,10 @@ def derive_params(stand_data: pd.DataFrame,
                 if i != j:
                     random_int = random.randint(1, 1000)
 
-                    if random_int > 980:
-                        pref_mat[(str(i), str(j))] = -1
+                    if random_int > 990:
+                        pref_mat[(str(i), str(j))] = 1
 
-                    elif random_int > 950:
+                    elif random_int > 980:
                         pref_mat[(str(i), str(j))] = 1
 
     # Randomly generate the priority matrix
@@ -126,7 +130,11 @@ def derive_params(stand_data: pd.DataFrame,
         priority = {str(key): max(priority_set) if stand_data["area"][key] > median 
                         else random.choice(priority_set[:-1]) for key in stand_data.index}
 
-    # print(priority, pref_mat)
+    print("Preference Matrix: ", 
+          pref_mat, 
+          "Priority Matrix: ", 
+          priority, sep="\n")
+    
     return width, height, colors, pref_mat, priority, open_sides
 
 
@@ -249,38 +257,38 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
-        free = (open_sides[i.split("_")[1]] 
+        free_I = (open_sides[i.split("_")[1]] 
                 if i.split("_")[1] in open_sides.keys() else [])
 
-        if 1 in free or 3 in free:
-            if 1 in free:
+        if 1 in free_I or 3 in free_I:
+            if 1 in free_I:
                 X[i].lb = g
                 model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
             else:
                 model.addConstr(X[i] + xw[i] <= hall_width * U[i])
 
-            if 3 in free:
+            if 3 in free_I:
                 X[i].ub = hall_width - g
 
-            if 1 in free and 3 in free:
+            if 1 in free_I and 3 in free_I:
                 model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
             else:
                 model.addConstr(xw[i] == (width[i] + g) * U[i]) # g
         else:
-            model.addConstr(X[i]+ xw[i] <= hall_width * U[i])
+            model.addConstr(X[i] + xw[i] <= hall_width * U[i])
             model.addConstr(xw[i] == width[i] * U[i])
 
-        if 2 in free or 4 in free:
-            if 2 in free:
+        if 2 in free_I or 4 in free_I:
+            if 2 in free_I:
                 Y[i].lb = g
                 model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
             else:
                 model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
 
-            if 4 in free:
+            if 4 in free_I:
                 Y[i].ub = hall_height - g
 
-            if 2 in free and 4 in free:
+            if 2 in free_I and 4 in free_I:
                 model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
 
             else:
@@ -290,28 +298,59 @@ def solve_model_phase1(stand_data: pd.DataFrame,
             model.addConstr(yh[i] == height[i] * U[i])
 
         for j in I:
+            free_J = (open_sides[j.split("_")[1]] 
+                if j.split("_")[1] in open_sides.keys() else [])
+            
             if i != j:
-                if 1 in free:
-                    model.addConstr((X[i] - g) - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width) # X[i] - g
+                if 1 in free_I and 1 in free_J:
+                    model.addConstr((X[i] - g) - (X[j] - g) + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
+
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_x[i,j] >= (X[i] - g) - (X[j] - g) + (xw[i] - xw[j])/2)
+                        model.addConstr(d_x[i,j] >= (X[j] - g) - (X[i] - g) + (xw[j] - xw[i])/2)
+
+                elif 1 in free_I and 1 not in free_J:
+                    model.addConstr((X[i] - g) - X[j] + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
 
                     if not (i.startswith("fixed") or j.startswith("fixed")):
                         model.addConstr(d_x[i,j] >= (X[i] - g) - X[j] + (xw[i] - xw[j])/2)
                         model.addConstr(d_x[i,j] >= X[j] - (X[i] - g) + (xw[j] - xw[i])/2)
+
+                elif 1 in free_J and 1 not in free_I:
+                    model.addConstr(X[i] - (X[j] - g) + xw[i] +  hall_width * l[i,j] <= hall_width)
+
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_x[i,j] >= X[i] - (X[j] - g) + (xw[i] - xw[j])/2)
+                        model.addConstr(d_x[i,j] >= (X[j] - g) - X[i] + (xw[j] - xw[i])/2)
                 else:
-                    model.addConstr(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width)
+                    model.addConstr(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width) 
 
                     if not (i.startswith("fixed") or j.startswith("fixed")):
                         model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2)
+                        model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
 
-                if 2 in free:
+                if 2 in free_I and 2 in free_J:
+                    model.addConstr((Y[i] - g) - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
+
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_y[i,j] >= (Y[i] - g) - (Y[j] - g) + (yh[i] - yh[j])/2)
+                        model.addConstr(d_y[i,j] >= (Y[j] - g) - (Y[i] - g) + (yh[j] - yh[i])/2)
+
+                elif 2 in free_I and 2 not in free_J:
                     model.addConstr((Y[i] - g) - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
                     if not (i.startswith("fixed") or j.startswith("fixed")):
                         model.addConstr(d_y[i,j] >= (Y[i] - g) - Y[j] + (yh[i] - yh[j])/2)
                         model.addConstr(d_y[i,j] >= Y[j] - (Y[i] - g) + (yh[j] - yh[i])/2)
+
+                elif 2 in free_J and 2 not in free_I:
+                    model.addConstr(Y[i] - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
+
+                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                        model.addConstr(d_y[i,j] >= Y[i] - (Y[j] - g) + (yh[i] - yh[j])/2)
+                        model.addConstr(d_y[i,j] >= (Y[j] - g) - Y[i] + (yh[j] - yh[i])/2)
                 else:
-                    model.addConstr(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height)
+                    model.addConstr(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
                     if not (i.startswith("fixed") or j.startswith("fixed")):
                         model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
@@ -334,11 +373,11 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                      for i in I for j in I if i != j 
                      and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
 
-    model.addConstrs(z_dist[i, j] <= (hall_width + hall_height) * selected[i, j]
+    model.addConstrs(z_dist[i, j] >= (hall_width + hall_height) * (1 - selected[i, j])
                      for i in I for j in I if i != j 
                      and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
 
-    model.addConstrs(z_dist[i, j] <= d_x[i, j] + d_y[i, j]
+    model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
                      for i in I for j in I if i != j 
                      and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
 
@@ -371,6 +410,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     else:
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
+        
 
     # RETURN SOLUTION
     if multiple_solutions is not None:
@@ -878,6 +918,11 @@ def plot_items(x_values: list,
     # Set the aspect ratio
     plt.gca().set_aspect('equal', adjustable='box')
 
+    print('Rot: Reihenstand (1 freie Seite)', 
+           'Orange: Eckstand (2 freie Seite)', 
+           'Grün: Kopfstand (3 freie Seite)', 
+           'Blau: Blockstand (4 freie Seite)', sep="\n")
+    
     # Show the plot
     plt.show()
 
