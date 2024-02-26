@@ -200,6 +200,12 @@ def solve_model_phase1(stand_data: pd.DataFrame,
             "width": hall_width,
             "height": 4  # becomes 450 in cm representation
         },
+        "ground_truth":{
+            "x": 0,
+            "y": 0,
+            "width": 0,
+            "height": 0
+        }
     }
 
     I.extend([f"fixed_{key}" for key in fixed.keys()])
@@ -243,12 +249,16 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     z_dist = model.addVars(I, I, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
         
     # OBJECTIVE FUNCTION
-    model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                   for i in I for j in I if i != j 
-                                   and (i.split("_")[0], j.split("_")[0]) in preference.keys()
-                                   and not (i.startswith("fixed") or j.startswith("fixed")))
-                                   #+ M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))
-                                   , gp.GRB.MINIMIZE)
+    # model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+    #                                for i in I for j in I if i != j 
+    #                                and (i.split("_")[0], j.split("_")[0]) in preference.keys()
+    #                                and not (i.startswith("fixed") or j.startswith("fixed")))
+    #                                #+ M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))
+    #                                , gp.GRB.MINIMIZE)
+
+    model.setObjective(gp.quicksum(z_dist[i, "fixed_ground_truth"] for i in I
+                                   if not i.startswith("fixed")), gp.GRB.MINIMIZE)
+
 
     # CONSTRAINTS 
     model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
@@ -305,54 +315,54 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                 if 1 in free_I and 1 in free_J:
                     model.addConstr((X[i] - g) - (X[j] - g) + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_x[i,j] >= (X[i] - g) - (X[j] - g) + (xw[i] - xw[j])/2)
                         model.addConstr(d_x[i,j] >= (X[j] - g) - (X[i] - g) + (xw[j] - xw[i])/2)
 
                 elif 1 in free_I and 1 not in free_J:
                     model.addConstr((X[i] - g) - X[j] + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_x[i,j] >= (X[i] - g) - X[j] + (xw[i] - xw[j])/2)
                         model.addConstr(d_x[i,j] >= X[j] - (X[i] - g) + (xw[j] - xw[i])/2)
 
                 elif 1 in free_J and 1 not in free_I:
                     model.addConstr(X[i] - (X[j] - g) + xw[i] +  hall_width * l[i,j] <= hall_width)
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_x[i,j] >= X[i] - (X[j] - g) + (xw[i] - xw[j])/2)
                         model.addConstr(d_x[i,j] >= (X[j] - g) - X[i] + (xw[j] - xw[i])/2)
                 else:
                     model.addConstr(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width) 
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
                         model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
 
                 if 2 in free_I and 2 in free_J:
                     model.addConstr((Y[i] - g) - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_y[i,j] >= (Y[i] - g) - (Y[j] - g) + (yh[i] - yh[j])/2)
                         model.addConstr(d_y[i,j] >= (Y[j] - g) - (Y[i] - g) + (yh[j] - yh[i])/2)
 
                 elif 2 in free_I and 2 not in free_J:
                     model.addConstr((Y[i] - g) - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_y[i,j] >= (Y[i] - g) - Y[j] + (yh[i] - yh[j])/2)
                         model.addConstr(d_y[i,j] >= Y[j] - (Y[i] - g) + (yh[j] - yh[i])/2)
 
                 elif 2 in free_J and 2 not in free_I:
                     model.addConstr(Y[i] - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_y[i,j] >= Y[i] - (Y[j] - g) + (yh[i] - yh[j])/2)
                         model.addConstr(d_y[i,j] >= (Y[j] - g) - Y[i] + (yh[j] - yh[i])/2)
                 else:
                     model.addConstr(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
 
-                    if not (i.startswith("fixed") or j.startswith("fixed")):
+                    if not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")):
                         model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
                         model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
                 
@@ -428,16 +438,16 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
             # positions and dimensions
             x_values = {stand.split("_")[0]: X[stand].Xn 
-                        for stand in used_stands if not stand.startswith("fixed_aisle")}
+                        for stand in used_stands if not stand.startswith("fixed")}
             
             y_values = {stand.split("_")[0]: Y[stand].Xn 
-                        for stand in used_stands if not stand.startswith("fixed_aisle")}
+                        for stand in used_stands if not stand.startswith("fixed")}
             
             w_values = {stand.split("_")[0]: width[stand] 
-                        for stand in used_stands if not stand.startswith("fixed_aisle")}
+                        for stand in used_stands if not stand.startswith("fixed")}
             
             h_values = {stand.split("_")[0]: height[stand] 
-                        for stand in used_stands if not stand.startswith("fixed_aisle")}
+                        for stand in used_stands if not stand.startswith("fixed")}
 
             list_of_values.append((ofv,
                                    x_values, 
@@ -464,16 +474,16 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         # positions and dimensions
         x_values = {stand.split("_")[0]: X[stand].X 
-                    for stand in used_stands if not stand.startswith("fixed_aisle")}
+                    for stand in used_stands if not stand.startswith("fixed")}
         
         y_values = {stand.split("_")[0]: Y[stand].X 
-                    for stand in used_stands if not stand.startswith("fixed_aisle")}
+                    for stand in used_stands if not stand.startswith("fixed")}
         
         w_values = {stand.split("_")[0]: width[stand] 
-                    for stand in used_stands if not stand.startswith("fixed_aisle")}
+                    for stand in used_stands if not stand.startswith("fixed")}
         
         h_values = {stand.split("_")[0]: height[stand] 
-                    for stand in used_stands if not stand.startswith("fixed_aisle")}
+                    for stand in used_stands if not stand.startswith("fixed")}
 
         if plot_solution:
             plot_items(x_values=x_values,
