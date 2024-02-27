@@ -59,7 +59,7 @@ def derive_params(stand_data: pd.DataFrame,
     
     width, height = {}, {}
     for stand_index in stand_data.index:
-        for i in range(1, 3):
+        for i in range(1, 2):
             if stand_types[stand_index] == "b" and i > 2:
                 continue
 
@@ -73,7 +73,7 @@ def derive_params(stand_data: pd.DataFrame,
 
     open_sides = {}
     for stand_type in types:
-        for number in range(1, 3):
+        for number in range(1, 2):
             if stand_type == "r":
                 if number // 5 == 0:
                     open_sides[f"{stand_type}{number}"] = [number]
@@ -194,12 +194,12 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     I = list(width.keys())
 
     fixed = {
-        "aisle1":{
-            "x": 0,
-            "y": hall_height//2,
-            "width": hall_width,
-            "height": 4  # becomes 450 in cm representation
-        },
+        # "aisle1":{
+        #     "x": 0,
+        #     "y": hall_height//2,
+        #     "width": hall_width,
+        #     "height": 4  # becomes 450 in cm representation
+        # },
         "ground_truth":{
             "x": 0,
             "y": 0,
@@ -256,8 +256,12 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     #                                #+ M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))
     #                                , gp.GRB.MINIMIZE)
 
-    model.setObjective(gp.quicksum(z_dist[i, "fixed_ground_truth"] for i in I
+    # model.setObjective(gp.quicksum(z_dist[i, "fixed_ground_truth"] for i in I
+    #                                if not i.startswith("fixed")), gp.GRB.MINIMIZE)
+
+    model.setObjective(gp.quicksum(X[i] + Y[i] for i in I
                                    if not i.startswith("fixed")), gp.GRB.MINIMIZE)
+
 
 
     # CONSTRAINTS 
@@ -272,13 +276,14 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         if 1 in free_I or 3 in free_I:
             if 1 in free_I:
-                X[i].lb = g
+                # X[i].lb = g
                 model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
             else:
                 model.addConstr(X[i] + xw[i] <= hall_width * U[i])
 
             if 3 in free_I:
-                X[i].ub = hall_width - g
+                # X[i].ub = hall_width - g
+                ...
 
             if 1 in free_I and 3 in free_I:
                 model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
@@ -290,13 +295,14 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         if 2 in free_I or 4 in free_I:
             if 2 in free_I:
-                Y[i].lb = g
+                # Y[i].lb = g
                 model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
             else:
                 model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
 
             if 4 in free_I:
-                Y[i].ub = hall_height - g
+                # Y[i].ub = hall_height - g
+                ...
 
             if 2 in free_I and 4 in free_I:
                 model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
