@@ -42,7 +42,7 @@ def derive_params(stand_data: pd.DataFrame,
     # Setting a seed
     random.seed(1337)
 
-    types = ["r", "e", "k", "b"]
+    types = ["r", "e", "k"]# , "b"]
     if stand_types is None:
         stand_types = {idx: random.choice(types) 
                        for idx in stand_data.index}
@@ -91,8 +91,8 @@ def derive_params(stand_data: pd.DataFrame,
                     open_sides[f"{stand_type}{number}"] = [number % 4 + 1]
 
             elif stand_type == "e":
-                dict_e = {1: (1, 2), 2: (2, 3), 3: (3, 4), 4: (1, 4),
-                          5: (1, 4), 6: (1, 2), 7: (2, 3), 8: (3, 4)}
+                dict_e = {1: [1, 2], 2: [2, 3], 3: [3, 4], 4: [1, 4],
+                          5: [1, 4], 6: [1, 2], 7: [2, 3], 8: [3, 4]}
 
                 open_sides[f"{stand_type}{number}"] = dict_e[number]
 
@@ -330,7 +330,6 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
             if 3 in free_I:
                 X[i].ub = hall_width - g
-                
 
             if 1 in free_I and 3 in free_I:
                 model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
@@ -349,7 +348,6 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
             if 4 in free_I:
                 Y[i].ub = hall_height - g
-                
 
             if 2 in free_I and 4 in free_I:
                 model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
@@ -691,6 +689,8 @@ def solve_model_phase2(fixed_structs: dict,
     I.extend([f"{key}" for key in fixed.keys()])
     I.extend([f"fixed_{key}" for key in fixed_structs.keys()])
 
+    # I_wo_fixed = [i for i in I if not i in x_fixed.keys()]
+
     # Create the Gurobi model
     model = gp.Model()
 
@@ -727,6 +727,29 @@ def solve_model_phase2(fixed_structs: dict,
     xw = model.addVars(I, lb=0, ub=max(width.values()) + 2 * g, vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
     yh = model.addVars(I, lb=0, ub=max(height.values()) + 2 * g, vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
     
+    for key, value in fixed.items():
+        free_sides = open_sides[key.split("_")[1]]
+        w = value["width"]
+        h = value["height"]
+
+        if 1 in free_sides and 3 in free_sides:
+            xw[f"{key}"].lb = w + 2 * g; xw[f"{key}"].ub = w + 2 * g
+
+        elif (1 in free_sides and 3 not in free_sides) or (1 not in free_sides and 3 in free_sides):
+            xw[f"{key}"].lb = w + g; xw[f"{key}"].ub = w + g
+
+        else:
+            xw[f"{key}"].lb = w; xw[f"{key}"].ub = w
+
+        if 2 in free_sides and 4 in free_sides:
+            yh[f"{key}"].lb = h + 2 * g; yh[f"{key}"].ub = h + 2 * g
+
+        elif (2 in free_sides and 4 not in free_sides) or (2 not in free_sides and 4 in free_sides):
+            yh[f"{key}"].lb = h + g; yh[f"{key}"].ub = h + g
+
+        else:
+            yh[f"{key}"].lb = h; yh[f"{key}"].ub = h
+
     # Define the binary variables to indicate whether two items overlap
     l = model.addVars(I, I, vtype=GRB.BINARY, name="l") # lij = 1 if i is left of j, 0 otherwise 
     b = model.addVars(I, I, vtype=GRB.BINARY, name="b") # bij = 1 if i is below j, 0 otherwise
@@ -781,52 +804,56 @@ def solve_model_phase2(fixed_structs: dict,
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
         free_I = (open_sides[i.split("_")[1]] 
-                if i.split("_")[1] in open_sides.keys() else [])
+                if (i.split("_")[1] in open_sides.keys()) else [])
+        
+        if i not in x_fixed.keys():
+            if 1 in free_I or 3 in free_I:
+                if 1 in free_I and 3 in free_I:
+                    model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
+                    
+                else:
+                    model.addConstr(xw[i] == (width[i] + g) * U[i]) # g
 
-        if 1 in free_I or 3 in free_I:
-            if 1 in free_I:
-                X[i].lb = g
-                model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
+                if 1 in free_I:
+                    X[i].lb = g
+                    model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
+
+                else:
+                    model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+
+                if 3 in free_I:
+                    X[i].ub = hall_width - g
+
             else:
                 model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+                model.addConstr(xw[i] == width[i] * U[i])
 
-            if 3 in free_I:
-                X[i].ub = hall_width - g
-                
+            if 2 in free_I or 4 in free_I:
+                if 2 in free_I:
+                    Y[i].lb = g
+                    model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
 
-            if 1 in free_I and 3 in free_I:
-                model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
-            else:
-                model.addConstr(xw[i] == (width[i] + g) * U[i]) # g
-        else:
-            model.addConstr(X[i] + xw[i] <= hall_width * U[i])
-            model.addConstr(xw[i] == width[i] * U[i])
+                else:
+                    model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
 
-        if 2 in free_I or 4 in free_I:
-            if 2 in free_I:
-                Y[i].lb = g
-                model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
+                if 4 in free_I:
+                    Y[i].ub = hall_height - g
+
+                if 2 in free_I and 4 in free_I:
+                    model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
+
+                else:
+                    model.addConstr(yh[i] == (height[i] + g) * U[i]) # g
+
             else:
                 model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
-
-            if 4 in free_I:
-                Y[i].ub = hall_height - g
-                
-
-            if 2 in free_I and 4 in free_I:
-                model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
-
-            else:
-                model.addConstr(yh[i] == (height[i] + g) * U[i]) # g
-        else:
-            model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
-            model.addConstr(yh[i] == height[i] * U[i])
+                model.addConstr(yh[i] == height[i] * U[i])
 
         for j in I:
-            free_J = (open_sides[j.split("_")[1]] 
-                if j.split("_")[1] in open_sides.keys() else [])
-            
-            if i != j:
+            if i != j and not (i in x_fixed.keys() and j in x_fixed.keys()):
+                free_J = (open_sides[j.split("_")[1]] 
+                    if (j.split("_")[1] in open_sides.keys()) else [])
+                
                 if 1 in free_I and 1 in free_J:
                     model.addConstr((X[i] - g) - (X[j] - g) + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
 
