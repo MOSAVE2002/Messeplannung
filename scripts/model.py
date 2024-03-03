@@ -8,7 +8,24 @@ import random
 
 def check_inequality(i: str, j: str, fixed: dict):
     '''
-    Helper function to check for inequality in the model
+    Helper function to check for inequality between object i and object j. Mostly
+    the objects are stands but they can be fixed objects which either
+    want to be checked for overlap or not.
+
+    Parameters
+    ----------
+    i : str
+        First object
+    j : str
+        Second object
+    fixed : dict
+        Dictionary of fixed objects
+
+    Returns
+    -------
+    bool
+        True if i and j are not equal respectively if they should be checked
+        False if i and j are equal or in other words shouldn't be checked
     '''
     try:
         return int(i.split("_")[0]) != int(j.split("_")[0])
@@ -251,14 +268,16 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         #     "y": hall_height//2,
         #     "width": hall_width,
         #     "height": 4  # becomes 450 in cm representation
+        #     "check": False,
+        #     "open_sides": []
         # },
         "ground_truth":{
             "x": p_com[0],
             "y": p_com[1],
             "width": 0,
             "height": 0,
-            "check": False,
-            "stand_type": []
+            "check": False, # Whether it has to be checked for open sides
+            "open_sides": [] # Which sides should be open 
         }
     }
 
@@ -350,13 +369,14 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
         free_I = (open_sides[i.split("_")[1]] 
-                if i.split("_")[1] in open_sides.keys() else [])
+                  if i.split("_")[1] in open_sides.keys()
+                  else fixed[j.removeprefix("fixed_")]["open_sides"])
 
         if 1 in free_I:
             X[i].lb = g
 
         if 2 in free_I:
-                Y[i].lb = g
+            Y[i].lb = g
 
         model.addConstr(xw[i] == width[i] * U[i])
         model.addConstr(yh[i] == height[i] * U[i])
@@ -375,7 +395,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         for j in I:
             free_J = (open_sides[j.split("_")[1]] 
-                if j.split("_")[1] in open_sides.keys() else [])
+                if j.split("_")[1] in open_sides.keys() 
+                else fixed[j.removeprefix("fixed_")]["open_sides"])
             
             if check_inequality(i, j, fixed):
                 if 3 in free_I or 1 in free_J:
@@ -398,8 +419,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                     model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
                     
                     model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
-                    model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
-                
+                    model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)         
 
     # Use selected binary to pull down z_dist
     # If selected = 0, z_dist = 0
