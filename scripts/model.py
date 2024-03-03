@@ -453,20 +453,6 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
                         for (i, j) in I_smaller_J)
-
-    # OPTIMIZATION
-    if multiple_solutions is not None:
-        # Limit how many solutions to collect
-        # Standard Value 1024
-        model.setParam(GRB.Param.PoolSolutions, multiple_solutions)
-        
-        # Limit the search space by setting a gap for the worst possible solution
-        # that will be accepted
-        model.setParam(GRB.Param.PoolGap, 0.10)
-
-        # do a systematic search for the k-best solutions
-        model.setParam(GRB.Param.PoolSearchMode, 2)
-
     # OPTIMIZE
     model.optimize()
 
@@ -484,89 +470,39 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     else:
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
         
-    # RETURN SOLUTION
-    if multiple_solutions is not None:
-        # Print number of solutions stored
-        nSolutions = model.SolCount
-        list_of_values = []
-        
-        # Iterate over different solutions and add values to the list_of_values
-        for e in range(nSolutions):
-            model.setParam(GRB.Param.SolutionNumber, e)
+    # GET VARIABLES AND SOLUTION
+    used_stands = [i for i in I if U[i].X == 1]
+    ofv = model.ObjVal
 
-            # GET VARIABLES AND SOLUTION
-            used_stands = [i for i in I if U[i].X == 1]
-            ofv = model.PoolObjVal
+    if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
+        print(f"""Unused stands: {set(list(colors.keys())) - 
+                                set([int(stand.split('_')[0]) 
+                                    for stand in used_stands 
+                                    if not stand.startswith('fixed_aisle')])}""")
 
-            if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
-                print(f"""Unused stands: {set(list(colors.keys())) - 
-                                        set([int(stand.split('_')[0]) 
-                                            for stand in used_stands 
-                                            if not stand.startswith('fixed_aisle')])}""")
+    # positions and dimensions
+    x_values = {stand: X[stand].X 
+                for stand in used_stands if not stand.startswith("fixed")}
+    
+    y_values = {stand: Y[stand].X 
+                for stand in used_stands if not stand.startswith("fixed")}
+    
+    w_values = {stand: width[stand] 
+                for stand in used_stands if not stand.startswith("fixed")}
+    
+    h_values = {stand: height[stand] 
+                for stand in used_stands if not stand.startswith("fixed")}
 
-            # positions and dimensions
-            x_values = {stand: X[stand].Xn 
-                        for stand in used_stands if not stand.startswith("fixed")}
-            
-            y_values = {stand: Y[stand].Xn 
-                        for stand in used_stands if not stand.startswith("fixed")}
-            
-            w_values = {stand: width[stand] 
-                        for stand in used_stands if not stand.startswith("fixed")}
-            
-            h_values = {stand: height[stand] 
-                        for stand in used_stands if not stand.startswith("fixed")}
-
-            list_of_values.append((ofv,
-                                   x_values, 
-                                   y_values, 
-                                   w_values, 
-                                   h_values, 
-                                   colors, 
-                                   hall_width, 
-                                   hall_height,
-                                   fixed,
-                                   open_sides))
-        if plot_solution:
-            for values in list_of_values:
-                plot_items(*values[1:])
-
-        return list_of_values
-
-    else:
-        # GET VARIABLES AND SOLUTION
-        used_stands = [i for i in I if U[i].X == 1]
-        ofv = model.ObjVal
-
-        if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
-            print(f"""Unused stands: {set(list(colors.keys())) - 
-                                    set([int(stand.split('_')[0]) 
-                                        for stand in used_stands 
-                                        if not stand.startswith('fixed_aisle')])}""")
-
-        # positions and dimensions
-        x_values = {stand: X[stand].X 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        
-        y_values = {stand: Y[stand].X 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        
-        w_values = {stand: width[stand] 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        
-        h_values = {stand: height[stand] 
-                    for stand in used_stands if not stand.startswith("fixed")}
-
-        if plot_solution:
-            plot_items(x_values=x_values,
-                    y_values=y_values,
-                    w_values=w_values,
-                    h_values=h_values,
-                    colors=colors,
-                    hall_width=hall_width,
-                    hall_height=hall_height)
-        
-        return ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height, fixed
+    if plot_solution:
+        plot_items(x_values=x_values,
+                y_values=y_values,
+                w_values=w_values,
+                h_values=h_values,
+                colors=colors,
+                hall_width=hall_width,
+                hall_height=hall_height)
+    
+    return ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height, fixed
 
 
 def solve_model_phase2(fixed_structs: dict,
@@ -579,7 +515,6 @@ def solve_model_phase2(fixed_structs: dict,
                        hall_width, 
                        hall_height,
                        output_info: bool = False,
-                       multiple_solutions: int = None,
                        time_limit: int = None,
                        mip_gap: float = 1e-4,
                        plot_solution: bool = True,
@@ -670,7 +605,7 @@ def solve_model_phase2(fixed_structs: dict,
     # Parameters
     alpha = 1
     g = 3
-    distance_of_types = ["relation_matrix","relation_matrix_big_m", "com_z_dist"]
+    distance_of_types = ["relation_matrix", "relation_matrix_big_m", "com_z_dist"]
 
     # Set of all stands; double the size of the stands because it also
     # Contains rotated stands
@@ -682,7 +617,9 @@ def solve_model_phase2(fixed_structs: dict,
             "x": x_fixed[stand],
             "y": y_fixed[stand],
             "width": w_fixed[stand],
-            "height": h_fixed[stand]
+            "height": h_fixed[stand],
+            "check": True,
+            "open_sides": open_sides[stand.split("_")[1]],
         } for stand in x_fixed.keys()
     }
 
@@ -945,19 +882,6 @@ def solve_model_phase2(fixed_structs: dict,
                         for i in I for j in I if i != j 
                         and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
 
-    # OPTIMIZATION
-    if multiple_solutions is not None:
-        # Limit how many solutions to collect
-        # Standard Value 1024
-        model.setParam(GRB.Param.PoolSolutions, multiple_solutions)
-        
-        # Limit the search space by setting a gap for the worst possible solution
-        # that will be accepted
-        model.setParam(GRB.Param.PoolGap, 0.10)
-
-        # do a systematic search for the k-best solutions
-        model.setParam(GRB.Param.PoolSearchMode, 2)
-
     # OPTIMIZE
     model.optimize()
 
@@ -974,92 +898,44 @@ def solve_model_phase2(fixed_structs: dict,
 
     else:
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
-        
-    # RETURN SOLUTION
-    if multiple_solutions is not None:
-        # Print number of solutions stored
-        nSolutions = model.SolCount
-        list_of_values = []
-        
-        # Iterate over different solutions and add values to the list_of_values
-        for e in range(nSolutions):
-            model.setParam(GRB.Param.SolutionNumber, e)
 
-            # GET VARIABLES AND SOLUTION
-            used_stands = [i for i in I if U[i].X == 1]
-            ofv = model.PoolObjVal
+    # GET VARIABLES AND SOLUTION
+    used_stands = [i for i in I if U[i].X == 1]
+    ofv = model.ObjVal
 
-            if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
-                print(f"""Unused stands: {set(list(colors.keys())) - 
-                                        set([int(stand.split('_')[0]) 
-                                            for stand in used_stands 
-                                            if not stand.startswith('fixed_aisle')])}""")
+    if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
+        print(f"""Unused stands: {set(list(update_colors.keys())) - 
+                                set([int(stand.split('_')[0]) 
+                                    for stand in used_stands 
+                                    if not stand.startswith('fixed')])}""")
 
-            # positions and dimensions
-            x_values = {stand: X[stand].Xn 
-                        for stand in used_stands if not stand.startswith("fixed")}
-            
-            y_values = {stand: Y[stand].Xn 
-                        for stand in used_stands if not stand.startswith("fixed")}
-            
-            w_values = {stand: width[stand] 
-                        for stand in used_stands if not stand.startswith("fixed")}
-            
-            h_values = {stand: height[stand] 
-                        for stand in used_stands if not stand.startswith("fixed")}
+    # positions and dimensions
+    x_values = {stand: X[stand].X 
+                for stand in used_stands if not stand.startswith("fixed")}
+    x_values.update(x_fixed)
+    
+    y_values = {stand: Y[stand].X 
+                for stand in used_stands if not stand.startswith("fixed")}
+    y_values.update(y_fixed)
 
-            list_of_values.append((ofv,
-                                   x_values, 
-                                   y_values, 
-                                   w_values, 
-                                   h_values, 
-                                   colors, 
-                                   hall_width, 
-                                   hall_height))
-        if plot_solution:
-            for values in list_of_values:
-                plot_items(*values[1:])
+    w_values = {stand: width[stand] 
+                for stand in used_stands if not stand.startswith("fixed")}
+    w_values.update(w_fixed)
 
-        return list_of_values
+    h_values = {stand: height[stand] 
+                for stand in used_stands if not stand.startswith("fixed")}
+    h_values.update(h_fixed)
 
-    else:
-        # GET VARIABLES AND SOLUTION
-        used_stands = [i for i in I if U[i].X == 1]
-        ofv = model.ObjVal
-
-        if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
-            print(f"""Unused stands: {set(list(update_colors.keys())) - 
-                                    set([int(stand.split('_')[0]) 
-                                        for stand in used_stands 
-                                        if not stand.startswith('fixed')])}""")
-
-        # positions and dimensions
-        x_values = {stand: X[stand].X 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        x_values.update(x_fixed)
-        
-        y_values = {stand: Y[stand].X 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        y_values.update(y_fixed)
-
-        w_values = {stand: width[stand] 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        w_values.update(w_fixed)
-
-        h_values = {stand: height[stand] 
-                    for stand in used_stands if not stand.startswith("fixed")}
-        h_values.update(h_fixed)
-
-        if plot_solution:
-            plot_items(x_values=x_values,
-                    y_values=y_values,
-                    w_values=w_values,
-                    h_values=h_values,
-                    colors=colors,
-                    hall_width=hall_width,
-                    hall_height=hall_height)
-        
-        return ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height, fixed
+    if plot_solution:
+        plot_items(x_values=x_values,
+                y_values=y_values,
+                w_values=w_values,
+                h_values=h_values,
+                colors=colors,
+                hall_width=hall_width,
+                hall_height=hall_height)
+    
+    return ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height, fixed
 
 
 def two_phase_opt(stand_data: pd.DataFrame,
