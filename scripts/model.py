@@ -6,6 +6,22 @@ import sys
 import random
 
 
+def check_inequality(i: str, j: str, fixed: dict):
+    '''
+    Helper function to check for inequality in the model
+    '''
+    try:
+        return int(i.split("_")[0]) != int(j.split("_")[0])
+    
+    except ValueError:
+        if i.removeprefix("fixed_") in fixed and j.removeprefix("fixed_") in fixed:
+            return False
+        
+        if i.removeprefix("fixed_") in fixed:
+            return fixed[i.removeprefix("fixed_")]["check"]
+        return fixed[j.removeprefix("fixed_")]["check"]
+    
+
 def derive_params(stand_data: pd.DataFrame, 
                   pref_mat: dict = None,
                   priority: dict = None,
@@ -42,7 +58,7 @@ def derive_params(stand_data: pd.DataFrame,
     # Setting a seed
     random.seed(1337)
 
-    types = ["r", "e", "k"]# , "b"]
+    types = ["r", "e", "k", "b"]
     if stand_types is None:
         stand_types = {idx: random.choice(types) 
                        for idx in stand_data.index}
@@ -213,12 +229,21 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # Parameters
     alpha = 1
     g = 3
-    distance_of_types = ["relation_matrix","relation_matrix_big_m", "com_z_dist"]
+    distance_of_types = ["relation_matrix", "relation_matrix_big_m", "com_z_dist"]
 
     # Set of all stands; double the size of the stands because it also
     # Contains rotated stands
     unique_stand_ids = list(colors.keys())
     I = list(width.keys())
+
+    # For distance
+    I_smaller_J = [(i, j) for i in I for j in I if 
+                   not (i.startswith("fixed") or j.startswith("fixed")) 
+                   and int(i.split("_")[0]) < int(j.split("_")[0])]
+    
+    I_bigger_J = [(i, j) for i in I for j in I if 
+                  not (i.startswith("fixed") or j.startswith("fixed")) 
+                  and int(i.split("_")[0]) > int(j.split("_")[0])]
 
     fixed = {
         # "aisle1":{
@@ -231,7 +256,9 @@ def solve_model_phase1(stand_data: pd.DataFrame,
             "x": p_com[0],
             "y": p_com[1],
             "width": 0,
-            "height": 0
+            "height": 0,
+            "check": False,
+            "stand_type": []
         }
     }
 
@@ -262,37 +289,41 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         width[f"fixed_{key}"] = w; height[f"fixed_{key}"] = h
 
     # VARIABLES
-    xw = model.addVars(I, lb=0, ub=max(width.values()) + 2 * g, vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
-    yh = model.addVars(I, lb=0, ub=max(height.values()) + 2 * g, vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
+    xw = model.addVars(I, lb=0, vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
+    yh = model.addVars(I, lb=0, vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
     
     # Define the binary variables to indicate whether two items overlap
     l = model.addVars(I, I, vtype=GRB.BINARY, name="l") # lij = 1 if i is left of j, 0 otherwise 
     b = model.addVars(I, I, vtype=GRB.BINARY, name="b") # bij = 1 if i is below j, 0 otherwise
-
-    # For distance
+    
     if of_type in distance_of_types:
-        d_x = model.addVars(I, I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
-        d_y = model.addVars(I, I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
-        selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
-        z_dist = model.addVars(I, I, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
+        d_x = model.addVars(I_smaller_J, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
+        d_y = model.addVars(I_smaller_J, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
+        selected = model.addVars(I_smaller_J, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
+        z_dist = model.addVars(I_smaller_J, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
             
     # OBJECTIVE FUNCTION
-    if of_type == "relation_matrix":
-        model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                    for i in I for j in I if i != j 
-                                    and (i.split("_")[0], j.split("_")[0]) in preference.keys()
-                                    and not (i.startswith("fixed") or j.startswith("fixed"))), gp.GRB.MINIMIZE)
+    if of_type in ["relation_matrix", "relation_matrix_max_stands"]:
+        model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+                                        for (i, j) in I_smaller_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys()) + 
+                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
+                                        for (i, j) in I_bigger_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys())), 
+                                    gp.GRB.MINIMIZE)
         
     elif of_type == "relation_matrix_big_m":
-         M_0 = 100000
-         number_of_stands = len(list(colors.keys()))
-
-         model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                    for i in I for j in I if i != j 
-                                    and (i.split("_")[0], j.split("_")[0]) in preference.keys()
-                                    and not (i.startswith("fixed") or j.startswith("fixed")))
-                                    + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
-         
+        M_0 = 100000
+        number_of_stands = len(list(colors.keys()))
+        model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+                                        for (i, j) in I_smaller_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys()) + 
+                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
+                                        for (i, j) in I_bigger_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys())
+                            + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))), 
+                                    gp.GRB.MINIMIZE)
+        
     elif of_type == "max_number_of_stands":
         model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
         
@@ -307,7 +338,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         raise ValueError("Invalid objective function type")
 
     # CONSTRAINTS 
-    if of_type == "max_number_of_stands":
+    if of_type in ["max_number_of_stands", "relation_matrix_max_stands"]:
         model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
                                             for u in unique_stand_ids)
         
@@ -321,135 +352,73 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         free_I = (open_sides[i.split("_")[1]] 
                 if i.split("_")[1] in open_sides.keys() else [])
 
-        if 1 in free_I or 3 in free_I:
-            if 1 in free_I:
-                X[i].lb = g
-                model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
-            else:
-                model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+        if 1 in free_I:
+            X[i].lb = g
 
-            if 3 in free_I:
-                X[i].ub = hall_width - g
+        if 2 in free_I:
+                Y[i].lb = g
 
-            if 1 in free_I and 3 in free_I:
-                model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
-            else:
-                model.addConstr(xw[i] == (width[i] + g) * U[i]) # g
+        model.addConstr(xw[i] == width[i] * U[i])
+        model.addConstr(yh[i] == height[i] * U[i])
+
+        if 3 in free_I:
+            model.addConstr(X[i] + xw[i] <= (hall_width - g) * U[i])
+            
         else:
             model.addConstr(X[i] + xw[i] <= hall_width * U[i])
-            model.addConstr(xw[i] == width[i] * U[i])
 
-        if 2 in free_I or 4 in free_I:
-            if 2 in free_I:
-                Y[i].lb = g
-                model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
-            else:
-                model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
-
-            if 4 in free_I:
-                Y[i].ub = hall_height - g
-
-            if 2 in free_I and 4 in free_I:
-                model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
-
-            else:
-                model.addConstr(yh[i] == (height[i] + g) * U[i]) # g
+        if 4 in free_I:
+            model.addConstr(Y[i] + yh[i] <= (hall_height - g) * U[i])
+            
         else:
             model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
-            model.addConstr(yh[i] == height[i] * U[i])
 
         for j in I:
             free_J = (open_sides[j.split("_")[1]] 
                 if j.split("_")[1] in open_sides.keys() else [])
             
-            if i != j:
-                if 1 in free_I and 1 in free_J:
-                    model.addConstr((X[i] - g) - (X[j] - g) + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
+            if check_inequality(i, j, fixed):
+                if 3 in free_I or 1 in free_J:
+                    model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= hall_width * (1 - l[i, j]))
 
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= (X[i] - g) - (X[j] - g) + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= (X[j] - g) - (X[i] - g) + (xw[j] - xw[i])/2)
-
-                elif 1 in free_I and 1 not in free_J:
-                    model.addConstr((X[i] - g) - X[j] + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= (X[i] - g) - X[j] + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= X[j] - (X[i] - g) + (xw[j] - xw[i])/2)
-
-                elif 1 in free_J and 1 not in free_I:
-                    model.addConstr(X[i] - (X[j] - g) + xw[i] +  hall_width * l[i,j] <= hall_width)
-
-                    if (of_type in distance_of_types
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= X[i] - (X[j] - g) + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= (X[j] - g) - X[i] + (xw[j] - xw[i])/2)
                 else:
-                    model.addConstr(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width) 
+                    model.addConstr(X[i] + xw[i] - X[j] <= hall_width * (1 - l[i, j])) 
+                    
+                if 4 in free_I or 2 in free_J:
+                    model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= hall_height * (1 - b[i, j]))
 
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
-
-                if 2 in free_I and 2 in free_J:
-                    model.addConstr((Y[i] - g) - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= (Y[i] - g) - (Y[j] - g) + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= (Y[j] - g) - (Y[i] - g) + (yh[j] - yh[i])/2)
-
-                elif 2 in free_I and 2 not in free_J:
-                    model.addConstr((Y[i] - g) - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= (Y[i] - g) - Y[j] + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= Y[j] - (Y[i] - g) + (yh[j] - yh[i])/2)
-
-                elif 2 in free_J and 2 not in free_I:
-                    model.addConstr(Y[i] - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= Y[i] - (Y[j] - g) + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= (Y[j] - g) - Y[i] + (yh[j] - yh[i])/2)
                 else:
-                    model.addConstr(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
+                    model.addConstr(Y[i] + yh[i] - Y[j] <= hall_height * (1 - b[i, j])) 
                 
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
+
+            if ((i,j) in I_smaller_J 
+                and of_type in distance_of_types): 
+                    model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
+                    model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
+                    
+                    model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
+                    model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
+                
 
     # Use selected binary to pull down z_dist
     # If selected = 0, z_dist = 0
     # If selected = 1, z_dist = d_x + d_y 
     if of_type in distance_of_types:
         model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
         
         model.addConstrs(selected[i, j] <= U[i] 
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
         
         model.addConstrs(selected[i, j] <= U[j] 
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
 
         model.addConstrs(z_dist[i, j] >= (hall_width + hall_height) * (1 - selected[i, j])
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
 
         model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
 
     # OPTIMIZATION
     if multiple_solutions is not None:
