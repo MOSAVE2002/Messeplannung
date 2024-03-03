@@ -370,7 +370,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     for i in I:
         free_I = (open_sides[i.split("_")[1]] 
                   if i.split("_")[1] in open_sides.keys()
-                  else fixed[j.removeprefix("fixed_")]["open_sides"])
+                  else fixed[i.removeprefix("fixed_")]["open_sides"])
 
         if 1 in free_I:
             X[i].lb = g
@@ -381,17 +381,31 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         model.addConstr(xw[i] == width[i] * U[i])
         model.addConstr(yh[i] == height[i] * U[i])
 
-        if 3 in free_I:
-            model.addConstr(X[i] + xw[i] <= (hall_width - g) * U[i])
-            
-        else:
-            model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+        if number_of_configs > 1:
+            if 3 in free_I:
+                model.addConstr(X[i] + xw[i] <= (hall_width - g))
+                
+            else:
+                model.addConstr(X[i] + xw[i] <= hall_width)
 
-        if 4 in free_I:
-            model.addConstr(Y[i] + yh[i] <= (hall_height - g) * U[i])
-            
+            if 4 in free_I:
+                model.addConstr(Y[i] + yh[i] <= (hall_height - g))
+                
+            else:
+                model.addConstr(Y[i] + yh[i] <= hall_height)
+
         else:
-            model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
+            if 3 in free_I:
+                model.addConstr(X[i] + xw[i] <= (hall_width - g) * U[i])
+            
+            else:
+                model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+
+            if 4 in free_I:
+                model.addConstr(Y[i] + yh[i] <= (hall_height - g) * U[i])
+                
+            else:
+                model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
 
         for j in I:
             free_J = (open_sides[j.split("_")[1]] 
