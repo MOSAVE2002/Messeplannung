@@ -181,8 +181,8 @@ def derive_params(stand_data: pd.DataFrame,
 
 
 def solve_model_phase1(stand_data: pd.DataFrame, 
-                             hall_width: int, 
-                             hall_height: int,
+                             hw: int, 
+                             hh: int,
                              output_info: bool = False,
                              multiple_solutions: int = None,
                              time_limit: int = None,
@@ -295,8 +295,8 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
     # DECISION VARIABLES
     U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
-    X = model.addVars(I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="X") # X location of item i
-    Y = model.addVars(I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
+    X = model.addVars(I, lb=0, ub=hw, vtype=GRB.CONTINUOUS, name="X") # X location of item i
+    Y = model.addVars(I, lb=0, ub=hh, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
 
     # Adding fixed objects
     for key, value in fixed.items():
@@ -316,20 +316,30 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     b = model.addVars(I, I, vtype=GRB.BINARY, name="b") # bij = 1 if i is below j, 0 otherwise
     
     if of_type in distance_of_types:
-        d_x = model.addVars(I_smaller_J, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
-        d_y = model.addVars(I_smaller_J, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
+        d_x = model.addVars(I_smaller_J, lb=0, ub=hw, vtype=GRB.CONTINUOUS, name="d_x")
+        d_y = model.addVars(I_smaller_J, lb=0, ub=hh, vtype=GRB.CONTINUOUS, name="d_y")
         selected = model.addVars(I_smaller_J, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
-        z_dist = model.addVars(I_smaller_J, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
+        z_dist = model.addVars(I_smaller_J, lb=0, ub=hw+hh, vtype=GRB.CONTINUOUS, name="z_dist")
             
     # OBJECTIVE FUNCTION
     if of_type in ["relation_matrix", "relation_matrix_max_stands"]:
-        model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+        if number_of_configs == 1:
+            model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+                                            for (i, j) in I_smaller_J if (i.split("_")[0], 
+                                                                        j.split("_")[0]) in preference.keys()) + 
+                                gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
+                                            for (i, j) in I_bigger_J if (i.split("_")[0], 
+                                                                        j.split("_")[0]) in preference.keys())), 
+                                        gp.GRB.MINIMIZE)
+        
+        else:
+            model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (hw + hh - z_dist[i, j])) 
                                         for (i, j) in I_smaller_J if (i.split("_")[0], 
                                                                       j.split("_")[0]) in preference.keys()) + 
-                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
+                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (hw + hh - z_dist[j, i])) 
                                         for (i, j) in I_bigger_J if (i.split("_")[0], 
                                                                       j.split("_")[0]) in preference.keys())), 
-                                    gp.GRB.MINIMIZE)
+                                    gp.GRB.MAXIMIZE)
         
     elif of_type == "relation_matrix_big_m":
         M_0 = 100000
@@ -383,29 +393,29 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         if number_of_configs > 1:
             if 3 in free_I:
-                model.addConstr(X[i] + xw[i] <= (hall_width - g))
+                model.addConstr(X[i] + xw[i] <= (hw - g))
                 
             else:
-                model.addConstr(X[i] + xw[i] <= hall_width)
+                model.addConstr(X[i] + xw[i] <= hw)
 
             if 4 in free_I:
-                model.addConstr(Y[i] + yh[i] <= (hall_height - g))
+                model.addConstr(Y[i] + yh[i] <= (hh - g))
                 
             else:
-                model.addConstr(Y[i] + yh[i] <= hall_height)
+                model.addConstr(Y[i] + yh[i] <= hh)
 
         else:
             if 3 in free_I:
-                model.addConstr(X[i] + xw[i] <= (hall_width - g) * U[i])
+                model.addConstr(X[i] + xw[i] <= (hw - g) * U[i])
             
             else:
-                model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+                model.addConstr(X[i] + xw[i] <= hw * U[i])
 
             if 4 in free_I:
-                model.addConstr(Y[i] + yh[i] <= (hall_height - g) * U[i])
+                model.addConstr(Y[i] + yh[i] <= (hh - g) * U[i])
                 
             else:
-                model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
+                model.addConstr(Y[i] + yh[i] <= hh * U[i])
 
         for j in I:
             free_J = (open_sides[j.split("_")[1]] 
@@ -414,16 +424,16 @@ def solve_model_phase1(stand_data: pd.DataFrame,
             
             if check_inequality(i, j, fixed):
                 if 3 in free_I or 1 in free_J:
-                    model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= hall_width * (1 - l[i, j]))
+                    model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= hw * (1 - l[i, j]))
 
                 else:
-                    model.addConstr(X[i] + xw[i] - X[j] <= hall_width * (1 - l[i, j])) 
+                    model.addConstr(X[i] + xw[i] - X[j] <= hw * (1 - l[i, j])) 
                     
                 if 4 in free_I or 2 in free_J:
-                    model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= hall_height * (1 - b[i, j]))
+                    model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= hh * (1 - b[i, j]))
 
                 else:
-                    model.addConstr(Y[i] + yh[i] - Y[j] <= hall_height * (1 - b[i, j])) 
+                    model.addConstr(Y[i] + yh[i] - Y[j] <= hh * (1 - b[i, j])) 
                 
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
 
@@ -448,7 +458,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         model.addConstrs(selected[i, j] <= U[j] 
                         for (i, j) in I_smaller_J)
 
-        model.addConstrs(z_dist[i, j] >= (hall_width + hall_height) * (1 - selected[i, j])
+        model.addConstrs(z_dist[i, j] >= (hw + hh) * (1 - selected[i, j])
                         for (i, j) in I_smaller_J)
 
         model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
@@ -499,10 +509,10 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                 w_values=w_values,
                 h_values=h_values,
                 colors=colors,
-                hall_width=hall_width,
-                hall_height=hall_height)
+                hall_width=hw,
+                hall_height=hh)
     
-    return ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height, fixed
+    return ofv, x_values, y_values, w_values, h_values, colors, hw, hh, fixed
 
 
 def solve_model_phase2(fixed_structs: dict,
@@ -969,8 +979,8 @@ def two_phase_opt(stand_data: pd.DataFrame,
     (_, x_values, y_values, w_values, 
      h_values, colors, hall_width, 
      hall_height, fixed) = solve_model_phase1(stand_data=big_stands,
-                                                hall_width=hall_width,
-                                                hall_height=hall_height,
+                                                hw=hall_width,
+                                                hh=hall_height,
                                                 output_info=output_info,
                                                 multiple_solutions=multiple_solutions,
                                                 time_limit=time_limit,
@@ -1058,8 +1068,8 @@ def all_in_one(stand_data: pd.DataFrame,
     '''
     stand_data["area"] = stand_data["width"] * stand_data["height"]
     return solve_model_phase1(stand_data=stand_data,
-                       hall_width=hall_width,
-                       hall_height=hall_height,
+                       hw=hall_width,
+                       hh=hall_height,
                        output_info=output_info,
                        multiple_solutions=multiple_solutions,
                        time_limit=time_limit,
