@@ -713,6 +713,19 @@ def all_in_one(stand_data: pd.DataFrame,
         ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height
     '''
     stand_data["area"] = stand_data["width"] * stand_data["height"]
+
+    # Every fixed_structure has to start with fixed
+    fixed_structs = {
+        # "fixed_aisle1":{
+        #     "x": 0,
+        #     "y": hall_height//2,
+        #     "width": hw,
+        #     "height": 4  # becomes 450 in cm representation
+        #     "check": False,
+        #     "open_sides": []
+        # },
+    }
+
     return solve_model(stand_data=stand_data,
                        hw=hall_width,
                        hh=hall_height,
@@ -725,7 +738,8 @@ def all_in_one(stand_data: pd.DataFrame,
                        p_com=p_com,
                        percentage_dist=percentage_dist,
                        percentage_close=percentage_close,
-                       number_of_configs=number_of_configs)
+                       number_of_configs=number_of_configs,
+                       fixed_structs=fixed_structs)
 
 
 def plot_items(x_values: list, 
