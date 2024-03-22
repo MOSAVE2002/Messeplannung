@@ -629,6 +629,13 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # VARIABLES
     xw = model.addVars(I, lb=0, vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
     yh = model.addVars(I, lb=0, vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
+
+    for key, value in fixed_structs.items():
+        w = value["width"]
+        h = value["height"]
+
+        xw[key].lb = w; xw[key].ub = w 
+        yh[key].lb = h; yh[key].ub = h
     
     # Define the binary variables to indicate whether two items overlap
     l = model.addVars(I, I, vtype=GRB.BINARY, name="l") # lij = 1 if i is left of j, 0 otherwise 
@@ -782,6 +789,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
 
         model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
                         for (i, j) in I_smaller_J)
+        
     # OPTIMIZE
     model.optimize()
 
@@ -841,8 +849,8 @@ def solve_model_phase2(fixed_structs: dict,
                        h_fixed: dict, # x_values, y_values, w_values, h_values, colors
                        colors: dict,
                        stand_data,
-                       hall_width, 
-                       hall_height,
+                       hw, 
+                       hh,
                        output_info: bool = False,
                        time_limit: int = None,
                        mip_gap: float = 1e-4,
@@ -987,8 +995,8 @@ def solve_model_phase2(fixed_structs: dict,
 
    # DECISION VARIABLES
     U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
-    X = model.addVars(I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="X") # X location of item i
-    Y = model.addVars(I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
+    X = model.addVars(I, lb=0, ub=hw, vtype=GRB.CONTINUOUS, name="X") # X location of item i
+    Y = model.addVars(I, lb=0, ub=hh, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
 
     # Adding fixed objects
     for key, value in fixed_structs.items():
@@ -1016,28 +1024,43 @@ def solve_model_phase2(fixed_structs: dict,
 
     # For distance
     if of_type in distance_of_types:
-        d_x = model.addVars(I, I, lb=0, ub=hall_width, vtype=GRB.CONTINUOUS, name="d_x")
-        d_y = model.addVars(I, I, lb=0, ub=hall_height, vtype=GRB.CONTINUOUS, name="d_y")
+        d_x = model.addVars(I, I, lb=0, ub=hw, vtype=GRB.CONTINUOUS, name="d_x")
+        d_y = model.addVars(I, I, lb=0, ub=hh, vtype=GRB.CONTINUOUS, name="d_y")
         selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
-        z_dist = model.addVars(I, I, lb=0, ub=hall_width+hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
+        z_dist = model.addVars(I, I, lb=0, ub=hw+hh, vtype=GRB.CONTINUOUS, name="z_dist")
             
     # OBJECTIVE FUNCTION
-    if of_type == "relation_matrix":
-        model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                    for i in I for j in I if i != j 
-                                    and (i.split("_")[0], j.split("_")[0]) in preference.keys()
-                                    and not (i.startswith("fixed") or j.startswith("fixed"))), gp.GRB.MINIMIZE)
+    if of_type in ["relation_matrix", "relation_matrix_max_stands"]:
+        if number_of_configs == 1:
+            model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+                                            for (i, j) in I_smaller_J if (i.split("_")[0], 
+                                                                        j.split("_")[0]) in preference.keys()) + 
+                                gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
+                                            for (i, j) in I_bigger_J if (i.split("_")[0], 
+                                                                        j.split("_")[0]) in preference.keys())), 
+                                        gp.GRB.MINIMIZE)
+        
+        else:
+            model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (hw + hh - z_dist[i, j])) 
+                                        for (i, j) in I_smaller_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys()) + 
+                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (hw + hh - z_dist[j, i])) 
+                                        for (i, j) in I_bigger_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys())), 
+                                    gp.GRB.MAXIMIZE)
         
     elif of_type == "relation_matrix_big_m":
-         M_0 = 100000
-         number_of_stands = len(list(colors.keys()))
-
-         model.setObjective(gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                    for i in I for j in I if i != j 
-                                    and (i.split("_")[0], j.split("_")[0]) in preference.keys()
-                                    and not (i.startswith("fixed") or j.startswith("fixed")))
-                                    + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I)), gp.GRB.MINIMIZE)
-         
+        M_0 = 100000
+        number_of_stands = len(list(colors.keys()))
+        model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
+                                        for (i, j) in I_smaller_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys()) + 
+                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
+                                        for (i, j) in I_bigger_J if (i.split("_")[0], 
+                                                                      j.split("_")[0]) in preference.keys())
+                            + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))), 
+                                    gp.GRB.MINIMIZE)
+        
     elif of_type == "max_number_of_stands":
         model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
         
@@ -1050,157 +1073,98 @@ def solve_model_phase2(fixed_structs: dict,
                                     if not i.startswith("fixed")), gp.GRB.MINIMIZE)  
     else:
         raise ValueError("Invalid objective function type")
-
-    # CONSTRAINTS 
-    if of_type == "max_number_of_stands":
-        model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
-                                            for u in unique_stand_ids)
-        
-    else:
-        model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
-                                        for u in unique_stand_ids)
             
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
         free_I = (open_sides[i.split("_")[1]] 
-                if (i.split("_")[1] in open_sides.keys()) else [])
+                  if i.split("_")[1] in open_sides.keys()
+                  else fixed_structs[i.removeprefix("fixed_")]["open_sides"])
         
-        if i not in x_fixed.keys():
-            if 1 in free_I or 3 in free_I:
-                if 1 in free_I and 3 in free_I:
-                    model.addConstr(xw[i] == (width[i] + 2 * g) * U[i]) # 2g
-                    
-                else:
-                    model.addConstr(xw[i] == (width[i] + g) * U[i]) # g
+        if 1 in free_I:
+            X[i].lb = g
 
-                if 1 in free_I:
-                    X[i].lb = g
-                    model.addConstr((X[i] - g) + xw[i] <= hall_width * U[i])  # X[i] - g
+        if 2 in free_I:
+            Y[i].lb = g
 
-                else:
-                    model.addConstr(X[i] + xw[i] <= hall_width * U[i])
+        model.addConstr(xw[i] == width[i] * U[i])
+        model.addConstr(yh[i] == height[i] * U[i])
 
-                if 3 in free_I:
-                    X[i].ub = hall_width - g
-
+        if number_of_configs > 1:
+            if 3 in free_I:
+                model.addConstr(X[i] + xw[i] <= (hw - g))
+                
             else:
-                model.addConstr(X[i] + xw[i] <= hall_width * U[i])
-                model.addConstr(xw[i] == width[i] * U[i])
+                model.addConstr(X[i] + xw[i] <= hw)
 
-            if 2 in free_I or 4 in free_I:
-                if 2 in free_I:
-                    Y[i].lb = g
-                    model.addConstr((Y[i] - g) + yh[i] <= hall_height * U[i]) # Y[i] - g
-
-                else:
-                    model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
-
-                if 4 in free_I:
-                    Y[i].ub = hall_height - g
-
-                if 2 in free_I and 4 in free_I:
-                    model.addConstr(yh[i] == (height[i] + 2 * g) * U[i]) # 2g
-
-                else:
-                    model.addConstr(yh[i] == (height[i] + g) * U[i]) # g
-
+            if 4 in free_I:
+                model.addConstr(Y[i] + yh[i] <= (hh - g))
+                
             else:
-                model.addConstr(Y[i] + yh[i] <= hall_height * U[i])
-                model.addConstr(yh[i] == height[i] * U[i])
+                model.addConstr(Y[i] + yh[i] <= hh)
+
+        else:
+            if 3 in free_I:
+                model.addConstr(X[i] + xw[i] <= (hw - g) * U[i])
+            
+            else:
+                model.addConstr(X[i] + xw[i] <= hw * U[i])
+
+            if 4 in free_I:
+                model.addConstr(Y[i] + yh[i] <= (hh - g) * U[i])
+                
+            else:
+                model.addConstr(Y[i] + yh[i] <= hh * U[i])
 
         for j in I:
-            if i != j and not (i in x_fixed.keys() and j in x_fixed.keys()):
-                free_J = (open_sides[j.split("_")[1]] 
-                    if (j.split("_")[1] in open_sides.keys()) else [])
-                
-                if 1 in free_I and 1 in free_J:
-                    model.addConstr((X[i] - g) - (X[j] - g) + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
+            free_J = (open_sides[j.split("_")[1]] 
+                if j.split("_")[1] in open_sides.keys() 
+                else fixed_structs[j.removeprefix("fixed_")]["open_sides"])
+            
+            if check_inequality(i, j, fixed_structs):
+                if 3 in free_I or 1 in free_J:
+                    model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= hw * (1 - l[i, j]))
 
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= (X[i] - g) - (X[j] - g) + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= (X[j] - g) - (X[i] - g) + (xw[j] - xw[i])/2)
-
-                elif 1 in free_I and 1 not in free_J:
-                    model.addConstr((X[i] - g) - X[j] + xw[i] + hall_width * l[i,j] <= hall_width) # X[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= (X[i] - g) - X[j] + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= X[j] - (X[i] - g) + (xw[j] - xw[i])/2)
-
-                elif 1 in free_J and 1 not in free_I:
-                    model.addConstr(X[i] - (X[j] - g) + xw[i] +  hall_width * l[i,j] <= hall_width)
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= X[i] - (X[j] - g) + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= (X[j] - g) - X[i] + (xw[j] - xw[i])/2)
                 else:
-                    model.addConstr(X[i] - X[j] + xw[i] +  hall_width * l[i,j] <= hall_width) 
+                    model.addConstr(X[i] + xw[i] - X[j] <= hw * (1 - l[i, j])) 
+                    
+                if 4 in free_I or 2 in free_J:
+                    model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= hh * (1 - b[i, j]))
 
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
-                        model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
-
-                if 2 in free_I and 2 in free_J:
-                    model.addConstr((Y[i] - g) - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= (Y[i] - g) - (Y[j] - g) + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= (Y[j] - g) - (Y[i] - g) + (yh[j] - yh[i])/2)
-
-                elif 2 in free_I and 2 not in free_J:
-                    model.addConstr((Y[i] - g) - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= (Y[i] - g) - Y[j] + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= Y[j] - (Y[i] - g) + (yh[j] - yh[i])/2)
-
-                elif 2 in free_J and 2 not in free_I:
-                    model.addConstr(Y[i] - (Y[j] - g) + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= Y[i] - (Y[j] - g) + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= (Y[j] - g) - Y[i] + (yh[j] - yh[i])/2)
                 else:
-                    model.addConstr(Y[i] - Y[j] + yh[i] + hall_height * b[i,j] <= hall_height) # Y[i] - g
-
-                    if (of_type in distance_of_types 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle"))):
-                        model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
-                        model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
+                    model.addConstr(Y[i] + yh[i] - Y[j] <= hh * (1 - b[i, j])) 
                 
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
 
+            if ((i,j) in I_smaller_J 
+                and of_type in distance_of_types): 
+                    model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
+                    model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
+                    
+                    model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
+                    model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
+
+    # Use selected binary to pull down z_dist
+    # If selected = 0, z_dist = 0
+    # If selected = 1, z_dist = d_x + d_y 
     # Use selected binary to pull down z_dist
     # If selected = 0, z_dist = 0
     # If selected = 1, z_dist = d_x + d_y 
     if of_type in distance_of_types:
         model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
         
         model.addConstrs(selected[i, j] <= U[i] 
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
         
         model.addConstrs(selected[i, j] <= U[j] 
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
 
-        model.addConstrs(z_dist[i, j] >= (hall_width + hall_height) * (1 - selected[i, j])
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+        model.addConstrs(z_dist[i, j] >= (hw + hh) * (1 - selected[i, j])
+                        for (i, j) in I_smaller_J)
 
         model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
-                        for i in I for j in I if i != j 
-                        and not (i.startswith("fixed_aisle") or j.startswith("fixed_aisle")))
+                        for (i, j) in I_smaller_J)
 
     # OPTIMIZE
     model.optimize()
@@ -1232,18 +1196,19 @@ def solve_model_phase2(fixed_structs: dict,
     # positions and dimensions
     x_values = {stand: X[stand].X 
                 for stand in used_stands if not stand.startswith("fixed")}
-    x_values.update(x_fixed)
     
     y_values = {stand: Y[stand].X 
                 for stand in used_stands if not stand.startswith("fixed")}
-    y_values.update(y_fixed)
 
     w_values = {stand: width[stand] 
                 for stand in used_stands if not stand.startswith("fixed")}
-    w_values.update(w_fixed)
-
+    
     h_values = {stand: height[stand] 
                 for stand in used_stands if not stand.startswith("fixed")}
+    
+    x_values.update(x_fixed)
+    y_values.update(y_fixed)
+    w_values.update(w_fixed)
     h_values.update(h_fixed)
 
     if plot_solution:
@@ -1252,10 +1217,10 @@ def solve_model_phase2(fixed_structs: dict,
                 w_values=w_values,
                 h_values=h_values,
                 colors=colors,
-                hall_width=hall_width,
-                hall_height=hall_height)
+                hall_width=hw,
+                hall_height=hh)
     
-    return ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height, fixed_stands
+    return ofv, x_values, y_values, w_values, h_values, colors, hw, hh, fixed_structs
 
 
 def two_phase_opt(stand_data: pd.DataFrame,
@@ -1285,6 +1250,25 @@ def two_phase_opt(stand_data: pd.DataFrame,
     big_stands = stand_data[stand_data["area"] > 50]
     small_stands = stand_data[stand_data["area"] <= 50]
 
+    fixed = {
+        # "aisle1":{
+        #     "x": 0,
+        #     "y": hall_height//2,
+        #     "width": hw,
+        #     "height": 4  # becomes 450 in cm representation
+        #     "check": False,
+        #     "open_sides": []
+        # },
+        "ground_truth":{
+            "x": p_com[0],
+            "y": p_com[1],
+            "width": 0,
+            "height": 0,
+            "check": False, # Whether it has to be checked for open sides
+            "open_sides": [] # Which sides should be open 
+        }
+    }
+
     # Initialize variables
     (_, x_values, y_values, w_values, 
      h_values, colors, hall_width, 
@@ -1303,7 +1287,8 @@ def two_phase_opt(stand_data: pd.DataFrame,
                                                 number_of_configs=number_of_configs,
                                                 stand_types=stand_types,
                                                 pref_mat=pref_mat,
-                                                priority=priority)
+                                                priority=priority,
+                                                fixed_structs=fixed)
 
     solve_model_phase2(stand_data=small_stands,
                     x_fixed=x_values,
@@ -1317,8 +1302,8 @@ def two_phase_opt(stand_data: pd.DataFrame,
                     time_limit=time_limit,
                     mip_gap=0.17,
                     plot_solution=True,
-                    hall_width=hall_width,
-                    hall_height=hall_height,
+                    hw=hall_width,
+                    hh=hall_height,
                     p_com=p_com,
                     percentage_dist=percentage_dist,
                     percentage_close=percentage_close,
