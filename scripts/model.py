@@ -3,7 +3,9 @@ from gurobipy import GRB
 import pandas as pd
 import matplotlib.pyplot as plt
 import sys
-import random
+import random 
+from io import StringIO
+import pickle
 
 
 def check_inequality(i: str, j: str, fixed: dict):
@@ -371,58 +373,61 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
-        free_I = (open_sides[i.split("_")[1]] 
-                  if i.split("_")[1] in open_sides.keys()
+        configI = i.split("_")[1]
+        openSidesI = (open_sides[configI] 
+                  if configI in open_sides.keys()
                   else fixed_structs[i]["open_sides"])
 
-        if 1 in free_I:
-            X[i].lb = g
+        if not i.startswith("fixed"):
+            if 1 in openSidesI:
+                X[i].lb = g
 
-        if 2 in free_I:
-            Y[i].lb = g
+            if 2 in openSidesI:
+                Y[i].lb = g
 
-        model.addConstr(xw[i] == width[i] * U[i])
-        model.addConstr(yh[i] == height[i] * U[i])
+            model.addConstr(xw[i] == width[i] * U[i])
+            model.addConstr(yh[i] == height[i] * U[i])
 
-        if number_of_configs > 1:
-            if 3 in free_I:
-                model.addConstr(X[i] + xw[i] <= (hw - g))
+            if number_of_configs > 1:
+                if 3 in openSidesI:
+                    model.addConstr(X[i] + xw[i] <= (hw - g))
+                    
+                else:
+                    model.addConstr(X[i] + xw[i] <= hw)
+
+                if 4 in openSidesI:
+                    model.addConstr(Y[i] + yh[i] <= (hh - g))
+                    
+                else:
+                    model.addConstr(Y[i] + yh[i] <= hh)
+
+            else:
+                if 3 in openSidesI:
+                    model.addConstr(X[i] + xw[i] <= (hw - g) * U[i])
                 
-            else:
-                model.addConstr(X[i] + xw[i] <= hw)
+                else:
+                    model.addConstr(X[i] + xw[i] <= hw * U[i])
 
-            if 4 in free_I:
-                model.addConstr(Y[i] + yh[i] <= (hh - g))
-                
-            else:
-                model.addConstr(Y[i] + yh[i] <= hh)
-
-        else:
-            if 3 in free_I:
-                model.addConstr(X[i] + xw[i] <= (hw - g) * U[i])
-            
-            else:
-                model.addConstr(X[i] + xw[i] <= hw * U[i])
-
-            if 4 in free_I:
-                model.addConstr(Y[i] + yh[i] <= (hh - g) * U[i])
-                
-            else:
-                model.addConstr(Y[i] + yh[i] <= hh * U[i])
+                if 4 in openSidesI:
+                    model.addConstr(Y[i] + yh[i] <= (hh - g) * U[i])
+                    
+                else:
+                    model.addConstr(Y[i] + yh[i] <= hh * U[i])
 
         for j in I:
-            free_J = (open_sides[j.split("_")[1]] 
-                if j.split("_")[1] in open_sides.keys() 
+            configJ = j.split("_")[1]
+            openSidesJ = (open_sides[configJ] 
+                if configJ in open_sides.keys() 
                 else fixed_structs[j]["open_sides"])
             
             if check_inequality(i, j, fixed_structs):
-                if 3 in free_I or 1 in free_J:
+                if 3 in openSidesI or 1 in openSidesJ:
                     model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= hw * (1 - l[i, j]))
 
                 else:
                     model.addConstr(X[i] + xw[i] - X[j] <= hw * (1 - l[i, j])) 
                     
-                if 4 in free_I or 2 in free_J:
+                if 4 in openSidesI or 2 in openSidesJ:
                     model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= hh * (1 - b[i, j]))
 
                 else:
@@ -482,7 +487,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         print(f"""Unused stands: {set(list(colors.keys())) - 
                                 set([int(stand.split('_')[0]) 
                                     for stand in used_stands 
-                                    if not stand.startswith('fixed_aisle')])}""")
+                                    if not stand.startswith('fixed')])}""")
 
     # positions and dimensions
     x_values = {stand: X[stand].X 
@@ -606,8 +611,6 @@ def solve_model_phase2(fixed_structs: dict,
         
     colors.update(update_colors)
 
-    unique_stand_ids = list(colors.keys())
-
     # Parameters
     alpha = 1
     g = 3
@@ -641,6 +644,8 @@ def solve_model_phase2(fixed_structs: dict,
 
     # Extend I, the set of all objects with the fixed structs
     I.extend([key for key in fixed_structs.keys()])
+
+    unique_stand_ids = [i.split("_")[0] for i in I if not i.startswith("fixed")]
 
     # Define I_smaller_J and I_bigger_J for distance calculation
     I_smaller_J = [(i, j) for i in I for j in I if 
@@ -676,8 +681,8 @@ def solve_model_phase2(fixed_structs: dict,
         width[key] = w; height[key] = h
 
     # VARIABLES
-    xw = model.addVars(I, lb=0, ub=max(width.values()), vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
-    yh = model.addVars(I, lb=0, ub=max(height.values()), vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
+    xw = model.addVars(I, lb=0, ub=max(width.values()), vtype=GRB.CONTINUOUS, name="xw") # width of item i based on orientation i chosen 
+    yh = model.addVars(I, lb=0, ub=max(height.values()), vtype=GRB.CONTINUOUS, name="yh") # height of item i based on orientation i chosen
     
     for key, value in fixed_structs.items():
         w = value["width"]
@@ -868,10 +873,9 @@ def solve_model_phase2(fixed_structs: dict,
     ofv = model.ObjVal
 
     if of_type == "relation_matrix_big_m" or of_type == "max_number_of_stands":
-        print(f"""Unused stands: {set(list(update_colors.keys())) - 
-                                set([int(stand.split('_')[0]) 
-                                    for stand in used_stands 
-                                    if not stand.startswith('fixed')])}""")
+        used_stand_ids = [stand.split('_')[0] for stand in used_stands 
+                          if not stand.startswith('fixed')]
+        print(f"Unused stands: {set(used_stand_ids) - set(unique_stand_ids)}")
 
     # positions and dimensions
     x_values = {stand: X[stand].X 
@@ -1126,22 +1130,66 @@ def plot_items(x_values: list,
 
 
 if __name__ == '__main__':
+    # Load the values
+    with open('scripts/values.pkl', 'rb') as f:
+        x_values, y_values, w_values, h_values, colors, hw, hh, fixed, open_sides = pickle.load(f)
+
     # Define the knapsack dimensions, the size of the hall
-    hall_width = 100
+    hall_width = 150
     hall_height = 100
 
     # Hall_2 data definition
     stand_data = pd.read_excel('data/halls/hall_2.xlsx')
 
+    # SETTINGS
+    multiple_solutions = None # None if no multiple solutions
+    time_limit = 300 # Default is None - no time limit
+    mip_gap = 1e-4 # Default is 1e-4
+    of_type = "relation_matrix" # Default: "relation_matrix", "com_sum_x_y"
+    p_com = (0, 0) # Center of mass for OF using the center of mass
+    percentage_dist = 0.005 # Percentage of the relationship matrix that should be set to -1
+    percentage_close = 0.01 # Percentage of the relationship matrix that should be set to 1
+    number_of_configs = 1 # The number of configurations to derive per class
+
+    fixed_structs = {
+            # "aisle1":{
+            #     "x": 0,
+            #     "y": hall_height//2,
+            #     "width": hall_width,
+            #     "height": 4  # becomes 450 in cm representation
+            #     "check": False,
+            #     "open_sides": []
+            # }, 
+        }
+
+    # Calculate area
     stand_data["area"] = stand_data["width"] * stand_data["height"]
 
+    # Drop unnecessary columns
     if "Continuous_w" in stand_data.columns:
         stand_data.drop(columns=['Continuous_w', 'Continuous_h'], inplace=True)
 
-    big_stands = stand_data[stand_data["area"] > 50]
+    small_stands = stand_data[stand_data["area"] <= 50]
 
-    params = derive_params(stand_data=big_stands)
+    output_info = True
+    plot_solution = True
 
-    print(params[3])
-    print(params[4])
-    print(params[5])
+    solve_model_phase2(stand_data=small_stands,
+                    x_fixed=x_values,
+                    y_fixed=y_values,
+                    w_fixed=w_values,
+                    h_fixed=h_values,
+                    colors=colors,
+                    fixed_structs=fixed,
+                    output_info=output_info,
+                    time_limit=time_limit,
+                    mip_gap=mip_gap,
+                    plot_solution=plot_solution,
+                    hw=hall_width,
+                    hh=hall_height,
+                    p_com=p_com,
+                    percentage_dist=percentage_dist,
+                    percentage_close=percentage_close,
+                    number_of_configs=number_of_configs,
+                    of_type="max_number_of_stands")
+                    # stand_types={idx: "r" for idx in small_stands.index})
