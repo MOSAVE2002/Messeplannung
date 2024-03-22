@@ -612,19 +612,8 @@ def two_phase_opt(stand_data: pd.DataFrame,
     big_stands = stand_data[stand_data["area"] > 50]
     small_stands = stand_data[stand_data["area"] <= 50]
 
-    # Every fixed_structure has to start with fixed
-    fixed_structs = {
-        # "fixed_aisle1":{
-        #     "x": 0,
-        #     "y": hall_height//2,
-        #     "width": hw,
-        #     "height": 4  # becomes 450 in cm representation
-        #     "check": False,
-        #     "open_sides": []
-        # },
-    }
-
     # Initialize variables
+    # PHASE 1
     (_, x_values, y_values, w_values, 
      h_values, colors, hw, 
      hh, fixed_structs, open_sides) = solve_model(stand_data=big_stands,
@@ -644,6 +633,7 @@ def two_phase_opt(stand_data: pd.DataFrame,
                                                 priority=priority,
                                                 fixed_structs=fixed_structs)
 
+    # PHASE 2
     solve_model(stand_data=small_stands,
                     x_fixed=x_values,
                     y_fixed=y_values,
@@ -666,8 +656,8 @@ def two_phase_opt(stand_data: pd.DataFrame,
 
 
 def all_in_one(stand_data: pd.DataFrame,
-              hall_width: int, 
-              hall_height: int,
+              hw: int, 
+              hh: int,
               output_info: bool = False,
               multiple_solutions: int = None,
               time_limit: int = None,
@@ -677,7 +667,8 @@ def all_in_one(stand_data: pd.DataFrame,
               of_type: str = "relation_matrix",
               percentage_dist: float = 0.005,
               percentage_close: float = 0.01,
-              number_of_configs: int = 1) -> tuple[list] | tuple[list[list]]:
+              number_of_configs: int = 1,
+              fixed_structs: dict = {}) -> tuple[list] | tuple[list[list]]:
     '''
     Solves the model using only one phase, meaning it takes the whole data 
     and then optimizes the given problem.
@@ -714,21 +705,9 @@ def all_in_one(stand_data: pd.DataFrame,
     '''
     stand_data["area"] = stand_data["width"] * stand_data["height"]
 
-    # Every fixed_structure has to start with fixed
-    fixed_structs = {
-        # "fixed_aisle1":{
-        #     "x": 0,
-        #     "y": hall_height//2,
-        #     "width": hw,
-        #     "height": 4  # becomes 450 in cm representation
-        #     "check": False,
-        #     "open_sides": []
-        # },
-    }
-
     return solve_model(stand_data=stand_data,
-                       hw=hall_width,
-                       hh=hall_height,
+                       hw=hw,
+                       hh=hh,
                        output_info=output_info,
                        multiple_solutions=multiple_solutions,
                        time_limit=time_limit,
@@ -829,6 +808,18 @@ if __name__ == '__main__':
     output_info = True
     plot_solution = True
 
+    # Every fixed_structure has to start with fixed
+    fixed_structs = {
+        # "fixed_aisle1":{
+        #     "x": 0,
+        #     "y": hall_height//2,
+        #     "width": hw,
+        #     "height": 4  # becomes 450 in cm representation
+        #     "check": False,
+        #     "open_sides": []
+        # },
+    }
+
     two_phase_opt(stand_data=stand_data,
                   hw=hall_width,
                   hh=hall_height,
@@ -840,5 +831,6 @@ if __name__ == '__main__':
                   percentage_close=percentage_close,
                   number_of_configs=number_of_configs,
                   output_info=output_info,
-                  plot_solution=plot_solution)
+                  plot_solution=plot_solution,
+                  fixed_structs=fixed_structs)
     
