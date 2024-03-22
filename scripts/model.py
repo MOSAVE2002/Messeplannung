@@ -180,62 +180,60 @@ def derive_params(stand_data: pd.DataFrame,
 
 
 def solve_model(fixed_structs: dict,
-                       stand_data,
-                       hw, 
-                       hh,
-                       x_fixed: dict = None,
-                       y_fixed: dict = None,
-                       w_fixed: dict = None,
-                       h_fixed: dict = None, # x_values, y_values, w_values, h_values, colors
-                       colors: dict = None,
-                       output_info: bool = False,
-                       time_limit: int = None,
-                       mip_gap: float = 1e-4,
-                       plot_solution: bool = True,
-                       of_type: str = "relation_matrix",
-                       pref_mat: pd.DataFrame = None,
-                       percentage_close: float = 0.01,
-                       percentage_dist: float = 0.005,
-                       number_of_configs: int = 1,
-                       stand_types: dict = None,
-                       p_com: tuple[int] = (0, 0),
-                       priority: dict = None,
-                       old_open_sides: dict = None)-> tuple[dict] | tuple[list[dict]]:
+                stand_data: pd.DataFrame,
+                hw: int, 
+                hh: int,
+                x_fixed: dict = None,
+                y_fixed: dict = None,
+                w_fixed: dict = None,
+                h_fixed: dict = None, # x_values, y_values, w_values, h_values, colors
+                colors: dict = None,
+                output_info: bool = False,
+                time_limit: int = None,
+                mip_gap: float = 1e-4,
+                plot_solution: bool = True,
+                of_type: str = "relation_matrix",
+                pref_mat: pd.DataFrame = None,
+                percentage_close: float = 0.01,
+                percentage_dist: float = 0.005,
+                number_of_configs: int = 1,
+                stand_types: dict = None,
+                p_com: tuple[int] = (0, 0),
+                priority: dict = None,
+                old_open_sides: dict = None)-> tuple[dict] | tuple[list[dict]]:
     '''
     Function used to solve the bin packing problem.
 
     Parameters
     ----------
-    fixed : dict
-        Dictionary of fixed stands and structs
-    x_fixed : dict
-        Dictionary of x values
-    y_fixed : dict
-        Dictionary of y values
-    w_fixed : dict
-        Dictionary of width values
-    h_fixed : dict
-        Dictionary of height values
-    colors : dict
-        Dictionary of colors
-    small_stands : dict
-        Dictionary of small stands
-    hall_width : int
+    fixed_structs : dict
+        Fixed structures
+    stand_data : pd.DataFrame
+        Input data
+    hw : int
         Width of the hall
-    hall_height : int
+    hh : int
         Height of the hall
+    x_fixed : dict
+        Fixed x values
+    y_fixed : dict
+        Fixed y values
+    w_fixed : dict
+        Fixed w values
+    h_fixed : dict
+        Fixed h values
+    colors : dict
+        Colors of the stands
     output_info : bool
-        Output information
-    multiple_solutions : int
-        Number of multiple solutions
+        Whether to print output information
     time_limit : int
-        Time limit
+        Time limit for the model
     mip_gap : float
         MIP gap
     plot_solution : bool
-        Plot solution
+        Whether to plot the solution
     of_type : str
-        Type of output
+        Output format
     pref_mat : pd.DataFrame
         Preference matrix for every pair of stands
         -1: stand j is not preferred to stand i
@@ -249,6 +247,16 @@ def solve_model(fixed_structs: dict,
         The number of configurations to derive per class (maximum is 8)
     stand_types : dict
         Dictionary of stand types
+    number_of_configs : int
+        Number of configurations
+    stand_types : dict
+        Types of stands
+    p_com : tuple[int]
+        Coordinates of the center of mass
+    priority : dict
+        Priority matrix
+    old_open_sides : dict
+        Old open sides
 
     Returns
     -------
@@ -259,7 +267,6 @@ def solve_model(fixed_structs: dict,
     If collect_multiple_solutions is True
     tuple[tuple]
         ofv, x_values, y_values, w_values, h_values, colors, W, H
-    
     '''
     # Derive Params from stand_data
     # preference dict and significance rating per stand needed
