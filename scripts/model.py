@@ -561,18 +561,23 @@ def solve_model(fixed_structs: dict,
     
     h_values = {stand: height[stand] 
                 for stand in unfixed_stands}
+
+    plot_x = {x: x_values[x] for x in x_values}
+    plot_y = {y: y_values[y] for y in y_values}
+    plot_w = {w: w_values[w] for w in w_values}
+    plot_h = {h: h_values[h] for h in h_values}
     
     if x_fixed is not None:
-        x_values.update(x_fixed)
-        y_values.update(y_fixed)
-        w_values.update(w_fixed)
-        h_values.update(h_fixed)
+        plot_x.update(x_fixed)
+        plot_y.update(y_fixed)
+        plot_w.update(w_fixed)
+        plot_h.update(h_fixed)
 
     if plot_solution:
-        plot_items(x_values=x_values,
-                y_values=y_values,
-                w_values=w_values,
-                h_values=h_values,
+        plot_items(x_values=plot_x,
+                y_values=plot_y,
+                w_values=plot_w,
+                h_values=plot_h,
                 colors=colors,
                 hall_width=hw,
                 hall_height=hh)
