@@ -578,8 +578,6 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     g = 3
     distance_of_types = ["relation_matrix", "relation_matrix_big_m", "com_z_dist"]
 
-    # Set of all stands; double the size of the stands because it also
-    # Contains rotated stands
     unique_stand_ids = list(colors.keys())
     I = list(width.keys())
 
@@ -593,7 +591,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                   and int(i.split("_")[0]) > int(j.split("_")[0])]
 
     if "ground_truth" not in fixed_structs.keys():
-        fixed_structs["ground_truth"] = {
+        fixed_structs["fixed_ground_truth"] = {
             "x": p_com[0],
             "y": p_com[1],
             "width": 0,
@@ -602,7 +600,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
             "open_sides": [] # Which sides should be open 
         }
 
-    I.extend([f"fixed_{key}" for key in fixed_structs.keys()])
+    I.extend([key for key in fixed_structs.keys()])
 
     # Create the Gurobi model
     model = gp.Model()
@@ -863,8 +861,8 @@ def solve_model_phase2(fixed_structs: dict,
 
     Parameters
     ----------
-    fixed_structs : dict
-        Dictionary of fixed stands
+    fixed : dict
+        Dictionary of fixed stands and structs
     x_fixed : dict
         Dictionary of x values
     y_fixed : dict
@@ -938,13 +936,24 @@ def solve_model_phase2(fixed_structs: dict,
     g = 3
     distance_of_types = ["relation_matrix", "relation_matrix_big_m", "com_z_dist"]
 
-    # Set of all stands; double the size of the stands because it also
-    # Contains rotated stands
     unique_stand_ids = list(colors.keys())
     I = list(width.keys())
 
-    fixed_stands = {
-        f"{stand}": {
+    # If ground truth not defined add it to the fixed structs
+    if "ground_truth" not in fixed_structs.keys():
+        fixed_structs["fixed_ground_truth"] = {
+            "x": p_com[0],
+            "y": p_com[1],
+            "width": 0,
+            "height": 0,
+            "check": False, # Whether it has to be checked for open sides
+            "open_sides": [] # Which sides should be open 
+        }
+
+    # Add the stands from the previous iteration
+    # to the fixed structs as so called fixed stands
+    fixed_structs.update({
+        f"fixed_{stand}": {
             "x": x_fixed[stand],
             "y": y_fixed[stand],
             "width": w_fixed[stand],
@@ -952,15 +961,19 @@ def solve_model_phase2(fixed_structs: dict,
             "check": True,
             "open_sides": open_sides[stand.split("_")[1]],
         } for stand in x_fixed.keys()
-    }
+    })
 
-    # fixed.update(fixed_structs)
+    # Extend I, the set of all objects with the fixed structs
+    I.extend([key for key in fixed_structs.keys()])
 
-    # Add fixed stands and other fixed elements
-    I.extend([key for key in fixed_stands.keys()])
-    I.extend([f"fixed_{key}" for key in fixed_structs.keys()])
-
-    # I_wo_fixed = [i for i in I if not i in x_fixed.keys()]
+    # Define I_smaller_J and I_bigger_J for distance calculation
+    I_smaller_J = [(i, j) for i in I for j in I if 
+                   not (i.startswith("fixed") or j.startswith("fixed")) 
+                   and int(i.split("_")[0]) < int(j.split("_")[0])]
+    
+    I_bigger_J = [(i, j) for i in I for j in I if 
+                  not (i.startswith("fixed") or j.startswith("fixed")) 
+                  and int(i.split("_")[0]) > int(j.split("_")[0])]
 
     # Create the Gurobi model
     model = gp.Model()
@@ -981,14 +994,6 @@ def solve_model_phase2(fixed_structs: dict,
     for key, value in fixed_structs.items():
         x, y, w, h = value["x"], value["y"], value["width"], value["height"]
 
-        U[f"fixed_{key}"].lb = 1; U[f"fixed_{key}"].ub = 1
-        X[f"fixed_{key}"].lb = x; X[f"fixed_{key}"].ub = x
-        Y[f"fixed_{key}"].lb = y; Y[f"fixed_{key}"].ub = y
-        width[f"fixed_{key}"] = w; height[f"fixed_{key}"] = h
-
-    for key, value in fixed_stands.items():
-        x, y, w, h = value["x"], value["y"], value["width"], value["height"]
-
         U[key].lb = 1; U[key].ub = 1
         X[key].lb = x; X[key].ub = x
         Y[key].lb = y; Y[key].ub = y
@@ -998,7 +1003,7 @@ def solve_model_phase2(fixed_structs: dict,
     xw = model.addVars(I, lb=0, ub=max(width.values()), vtype=GRB.INTEGER, name="xw") # width of item i based on orientation i chosen 
     yh = model.addVars(I, lb=0, ub=max(height.values()), vtype=GRB.INTEGER, name="yh") # height of item i based on orientation i chosen
     
-    for key, value in fixed_stands.items():
+    for key, value in fixed_structs.items():
         w = value["width"]
         h = value["height"]
 
