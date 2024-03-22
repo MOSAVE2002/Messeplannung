@@ -4,6 +4,9 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import sys
 import random 
+import os
+import csv
+import time
 
 
 def check_inequality(i: str, j: str, fixed: dict):
@@ -543,6 +546,7 @@ def solve_model(fixed_structs: dict,
 
     else:
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
+        save_results(mip_gap=model.MIPGap, obj_val=model.ObjVal, computing_time=computing_time, time_limit=time_limit)
 
     # GET VARIABLES AND SOLUTION
     used_stands = [i for i in I if U[i].X == 1]
@@ -794,6 +798,33 @@ def plot_items(x_values: list,
     
     # Show the plot
     plt.show()
+
+
+def save_results(mip_gap, obj_val, computing_time, time_limit):
+    results_directory = '../results/'
+    os.makedirs(results_directory, exist_ok=True)
+    # Create a dictionary with all results
+    results = {
+        'time_in_s': round(computing_time, 2),
+        'ofv': round(obj_val,2),
+        'mip_gap': round(mip_gap),
+        'time_limit': time_limit}
+
+    # Use the DictWriter to write the result dict to a csv file
+    with open(f'../results/{time.strftime("%Y%m%d-%H%M%S")}.csv', 'w', newline='') as f:
+        # Use the ';' as a delimiter and use the keys of the dict as column names
+        w = csv.DictWriter(f, fieldnames=results.keys(), delimiter=';')
+        w.writeheader()  # Write the header row
+        w.writerow(results)  # Write the result row
+        f.close() 
+
+def determine_fontsize(x_value, y_value):
+    small = 5
+    medium = 7
+    large = 8
+    magnitude = max(abs(x_value), abs(y_value))
+    return small if magnitude < 10 else (medium if magnitude < 15 else large)
+
 
 
 if __name__ == '__main__':
