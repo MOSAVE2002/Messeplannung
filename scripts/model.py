@@ -33,10 +33,7 @@ def check_inequality(i: str, j: str, fixed: dict):
     except ValueError:
         if i in fixed and j in fixed:
             return False
-        
-        if i in fixed:
-            return fixed[i]["check"]
-        return fixed[j]["check"]
+        return True
     
 
 def derive_params(stand_data: pd.DataFrame, 
@@ -509,7 +506,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
                 hall_width=hw,
                 hall_height=hh)
     
-    return ofv, x_values, y_values, w_values, h_values, colors, hw, hh, fixed_structs
+    return ofv, x_values, y_values, w_values, h_values, colors, hw, hh, fixed_structs, open_sides
 
 
 def solve_model_phase2(fixed_structs: dict,
@@ -608,6 +605,8 @@ def solve_model_phase2(fixed_structs: dict,
         open_sides.update(old_open_sides)
         
     colors.update(update_colors)
+
+    unique_stand_ids = list(colors.keys())
 
     # Parameters
     alpha = 1
@@ -742,62 +741,74 @@ def solve_model_phase2(fixed_structs: dict,
                                     if not i.startswith("fixed")), gp.GRB.MINIMIZE)  
     else:
         raise ValueError("Invalid objective function type")
+
+    # CONSTRAINTS 
+    if of_type in ["max_number_of_stands", "relation_matrix_max_stands"]:
+        model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
+                                            for u in unique_stand_ids)
+        
+    else:
+        model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
+                                        for u in unique_stand_ids)
             
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
-        free_I = (open_sides[i.split("_")[1]] 
-                  if i.split("_")[1] in open_sides.keys()
+        configI = i.split("_")[1]
+        openSidesI = (open_sides[configI] 
+                  if configI in open_sides.keys()
                   else fixed_structs[i]["open_sides"])
         
-        if 1 in free_I:
-            X[i].lb = g
+        if not i.startswith("fixed"):
+            if 1 in openSidesI:
+                X[i].lb = g
 
-        if 2 in free_I:
-            Y[i].lb = g
+            if 2 in openSidesI:
+                Y[i].lb = g
 
-        model.addConstr(xw[i] == width[i] * U[i])
-        model.addConstr(yh[i] == height[i] * U[i])
+            model.addConstr(xw[i] == width[i] * U[i])
+            model.addConstr(yh[i] == height[i] * U[i])
 
-        if number_of_configs > 1:
-            if 3 in free_I:
-                model.addConstr(X[i] + xw[i] <= (hw - g))
+            if number_of_configs > 1:
+                if 3 in openSidesI:
+                    model.addConstr(X[i] + xw[i] <= (hw - g))
+                    
+                else:
+                    model.addConstr(X[i] + xw[i] <= hw)
+
+                if 4 in openSidesI:
+                    model.addConstr(Y[i] + yh[i] <= (hh - g))
+                    
+                else:
+                    model.addConstr(Y[i] + yh[i] <= hh)
+
+            else:
+                if 3 in openSidesI:
+                    model.addConstr(X[i] + xw[i] <= (hw - g) * U[i])
                 
-            else:
-                model.addConstr(X[i] + xw[i] <= hw)
+                else:
+                    model.addConstr(X[i] + xw[i] <= hw * U[i])
 
-            if 4 in free_I:
-                model.addConstr(Y[i] + yh[i] <= (hh - g))
-                
-            else:
-                model.addConstr(Y[i] + yh[i] <= hh)
-
-        else:
-            if 3 in free_I:
-                model.addConstr(X[i] + xw[i] <= (hw - g) * U[i])
-            
-            else:
-                model.addConstr(X[i] + xw[i] <= hw * U[i])
-
-            if 4 in free_I:
-                model.addConstr(Y[i] + yh[i] <= (hh - g) * U[i])
-                
-            else:
-                model.addConstr(Y[i] + yh[i] <= hh * U[i])
+                if 4 in openSidesI:
+                    model.addConstr(Y[i] + yh[i] <= (hh - g) * U[i])
+                    
+                else:
+                    model.addConstr(Y[i] + yh[i] <= hh * U[i])
 
         for j in I:
-            free_J = (open_sides[j.split("_")[1]] 
-                if j.split("_")[1] in open_sides.keys() 
+            configJ = j.split("_")[1]
+            openSidesJ = (open_sides[configJ] 
+                if configJ in open_sides.keys() 
                 else fixed_structs[j]["open_sides"])
             
             if check_inequality(i, j, fixed_structs):
-                if 3 in free_I or 1 in free_J:
+                if 3 in openSidesI or 1 in openSidesJ:
                     model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= hw * (1 - l[i, j]))
 
                 else:
                     model.addConstr(X[i] + xw[i] - X[j] <= hw * (1 - l[i, j])) 
                     
-                if 4 in free_I or 2 in free_J:
+                if 4 in openSidesI or 2 in openSidesJ:
                     model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= hh * (1 - b[i, j]))
 
                 else:
@@ -805,13 +816,13 @@ def solve_model_phase2(fixed_structs: dict,
                 
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
 
-            if ((i,j) in I_smaller_J 
-                and of_type in distance_of_types): 
-                    model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
-                    model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
-                    
-                    model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
-                    model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
+                if ((i,j) in I_smaller_J 
+                    and of_type in distance_of_types): 
+                        model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
+                        model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
+                        
+                        model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
+                        model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
 
     # Use selected binary to pull down z_dist
     # If selected = 0, z_dist = 0
@@ -941,7 +952,7 @@ def two_phase_opt(stand_data: pd.DataFrame,
     # Initialize variables
     (_, x_values, y_values, w_values, 
      h_values, colors, hall_width, 
-     hall_height, fixed) = solve_model_phase1(stand_data=big_stands,
+     hall_height, fixed, open_sides) = solve_model_phase1(stand_data=big_stands,
                                                 hw=hall_width,
                                                 hh=hall_height,
                                                 output_info=output_info,
