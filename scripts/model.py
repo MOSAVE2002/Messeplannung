@@ -31,12 +31,12 @@ def check_inequality(i: str, j: str, fixed: dict):
         return int(i.split("_")[0]) != int(j.split("_")[0])
     
     except ValueError:
-        if i.removeprefix("fixed_") in fixed and j.removeprefix("fixed_") in fixed:
+        if i in fixed and j in fixed:
             return False
         
-        if i.removeprefix("fixed_") in fixed:
-            return fixed[i.removeprefix("fixed_")]["check"]
-        return fixed[j.removeprefix("fixed_")]["check"]
+        if i in fixed:
+            return fixed[i]["check"]
+        return fixed[j]["check"]
     
 
 def derive_params(stand_data: pd.DataFrame, 
@@ -376,7 +376,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
     for i in I:
         free_I = (open_sides[i.split("_")[1]] 
                   if i.split("_")[1] in open_sides.keys()
-                  else fixed_structs[i.removeprefix("fixed_")]["open_sides"])
+                  else fixed_structs[i]["open_sides"])
 
         if 1 in free_I:
             X[i].lb = g
@@ -416,7 +416,7 @@ def solve_model_phase1(stand_data: pd.DataFrame,
         for j in I:
             free_J = (open_sides[j.split("_")[1]] 
                 if j.split("_")[1] in open_sides.keys() 
-                else fixed_structs[j.removeprefix("fixed_")]["open_sides"])
+                else fixed_structs[j]["open_sides"])
             
             if check_inequality(i, j, fixed_structs):
                 if 3 in free_I or 1 in free_J:
@@ -614,7 +614,6 @@ def solve_model_phase2(fixed_structs: dict,
     g = 3
     distance_of_types = ["relation_matrix", "relation_matrix_big_m", "com_z_dist"]
 
-    unique_stand_ids = list(colors.keys())
     I = list(width.keys())
 
     # If ground truth not defined add it to the fixed structs
@@ -749,7 +748,7 @@ def solve_model_phase2(fixed_structs: dict,
     for i in I:
         free_I = (open_sides[i.split("_")[1]] 
                   if i.split("_")[1] in open_sides.keys()
-                  else fixed_structs[i.removeprefix("fixed_")]["open_sides"])
+                  else fixed_structs[i]["open_sides"])
         
         if 1 in free_I:
             X[i].lb = g
@@ -789,7 +788,7 @@ def solve_model_phase2(fixed_structs: dict,
         for j in I:
             free_J = (open_sides[j.split("_")[1]] 
                 if j.split("_")[1] in open_sides.keys() 
-                else fixed_structs[j.removeprefix("fixed_")]["open_sides"])
+                else fixed_structs[j]["open_sides"])
             
             if check_inequality(i, j, fixed_structs):
                 if 3 in free_I or 1 in free_J:
