@@ -334,6 +334,9 @@ def solve_model(fixed_structs: dict,
     I_bigger_J = [(i, j) for i in I for j in I if 
                   not (i.startswith("fixed") or j.startswith("fixed")) 
                   and int(i.split("_")[0]) > int(j.split("_")[0])]
+    
+    # Log the computing time
+    starting_time = time.perf_counter()
 
     # Create the Gurobi model
     model = gp.Model()
@@ -533,6 +536,9 @@ def solve_model(fixed_structs: dict,
     # OPTIMIZE
     model.optimize()
 
+    # COMPUTE COMPUTING TIME
+    computing_time = time.perf_counter() - starting_time
+
     # Status checking
     status = model.Status
     if status in (GRB.INF_OR_UNBD, GRB.INFEASIBLE, GRB.UNBOUNDED):
@@ -664,6 +670,34 @@ def two_phase_opt(stand_data: pd.DataFrame,
                     number_of_configs=number_of_configs,
                     of_type="max_number_of_stands",
                     old_open_sides=open_sides)
+
+
+def iterative_approach():
+    '''
+    1. initialize variables
+    2. two_phase_opt with relation_matrix for both phases
+    3. fix stands which fit in
+
+    4. while (stopping criterion is not met):
+        1. move_closer() with com objective function
+
+        2. try:
+            add_smaller_stands() with relation_matrix
+
+         except doesnt work:
+             add_smaller_stands() with max_number_of_stands
+
+        3. fix stands which fit in
+
+        goto 4.1
+
+    end
+    '''
+    pass
+
+
+def move_closer():
+    pass
 
 
 def all_in_one(stand_data: pd.DataFrame,
@@ -800,7 +834,10 @@ def plot_items(x_values: list,
     plt.show()
 
 
-def save_results(mip_gap, obj_val, computing_time, time_limit):
+def save_results(mip_gap: float, 
+                 obj_val: float, 
+                 computing_time: float, 
+                 time_limit: int) -> None:
     results_directory = '../results/'
     os.makedirs(results_directory, exist_ok=True)
     # Create a dictionary with all results
@@ -818,13 +855,14 @@ def save_results(mip_gap, obj_val, computing_time, time_limit):
         w.writerow(results)  # Write the result row
         f.close() 
 
-def determine_fontsize(x_value, y_value):
+
+def determine_fontsize(x_value: int, 
+                       y_value: int) -> int:
     small = 5
     medium = 7
     large = 8
     magnitude = max(abs(x_value), abs(y_value))
     return small if magnitude < 10 else (medium if magnitude < 15 else large)
-
 
 
 if __name__ == '__main__':
