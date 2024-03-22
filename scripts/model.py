@@ -675,28 +675,33 @@ def two_phase_opt(stand_data: pd.DataFrame,
 def iterative_approach():
     '''
     1. initialize variables
-    2. two_phase_opt with relation_matrix for both phases
+    2. two_phase_opt with relation_matrix for both phases (use two_phase_opt for this)
     3. fix stands which fit in
-
-    4. while (stopping criterion is not met):
-        1. move_closer() with com objective function
+    4. while (ofv gets better OR number of used stands increases):
+        1. move_closer() with com objective function (adapt solve_model for this)
 
         2. try:
-            add_smaller_stands() with relation_matrix
+            add_smaller_stands() with relation_matrix (use solve_model for this)
 
          except doesnt work:
-             add_smaller_stands() with max_number_of_stands
+             add_smaller_stands() with max_number_of_stands (use solve_model for this)
 
         3. fix stands which fit in
 
         goto 4.1
-
     end
     '''
     pass
 
 
 def move_closer():
+    '''
+    -> Fix width, height, yh, xw, U[i] (those variables don't need to be restricted); l and b (those restrictions gotta be kept)
+    -> Don't fix x and y coordinates of stands (such that they can move closer to each other)
+    -> Don't put in any new stands
+    -> Use com objective function either using the pom or distances between stands
+    -> Adjuste solve_model to fit the problem
+    '''
     pass
 
 
