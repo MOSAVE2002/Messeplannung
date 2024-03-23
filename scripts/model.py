@@ -9,6 +9,7 @@ import csv
 import time
 from collections import namedtuple
 import math
+import json
 
 
 class Settings:
@@ -712,7 +713,7 @@ def move_closer():
     pass
 
 
-def all_in_one(settings: Settings) -> tuple[list] | tuple[list[list]]:
+def all_in_one(settings: Settings) -> namedtuple:
     '''
     Solves the model using only one phase, meaning it takes the whole data 
     and then optimizes the given problem.
@@ -805,7 +806,7 @@ def save_results(mip_gap: float,
                  obj_val: float, 
                  computing_time: float, 
                  time_limit: int) -> None:
-    results_directory = '../results/'
+    results_directory = 'results'
     os.makedirs(results_directory, exist_ok=True)
     # Create a dictionary with all results
     if obj_val == math.inf:
@@ -827,7 +828,10 @@ def save_results(mip_gap: float,
         'time_limit': time_limit}
 
     # Use the DictWriter to write the result dict to a csv file
-    with open(f'../results/{time.strftime("%Y%m%d-%H%M%S")}.csv', 'w', newline='') as f:
+    with open(os.path.join(results_directory, 
+                           f'{time.strftime("%Y%m%d-%H%M%S")}.csv'), 
+                           'w', 
+                           newline='') as f:
         # Use the ';' as a delimiter and use the keys of the dict as column names
         w = csv.DictWriter(f, fieldnames=results.keys(), delimiter=';')
         w.writeheader()  # Write the header row
@@ -845,14 +849,13 @@ def determine_fontsize(x_value: int,
 
 
 if __name__ == '__main__':
-    import json
-    # Every fixed_structure has to start with fixed and should also have check False
     hall_height = 100
     hall_width = 150
-    fixed_structs_json = 'data/fixed_structs.json'
+    fixed_structs_json = "data/fixed_structs.json"
+    hall_xlsx = "data/halls/hall_2.xlsx"
 
     # Define the settings
-    settings = Settings(data_path="data/halls/hall_2.xlsx",
+    settings = Settings(data_path=hall_xlsx,
                         time_limit=50,
                         number_of_configs=1,
                         fixed_structs_json=fixed_structs_json)
