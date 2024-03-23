@@ -25,7 +25,7 @@ class Settings:
                  time_limit: int = None,
                  mip_gap: float = 1e-4,
                  of_type: str = "relation_matrix",
-                 fixed_structs: dict = {}) -> None:
+                 fixed_structs_json: str = None) -> None:
         '''
         This class is used to define the settings of the model.
 
@@ -69,7 +69,12 @@ class Settings:
         self.time_limit = time_limit
         self.mip_gap = mip_gap
         self.of_type = of_type
-        self.fixed_structs = fixed_structs
+
+        if fixed_structs_json is not None:
+            self.fixed_structs = json.loads(open(fixed_structs_json).read())
+        
+        else:
+            self.fixed_structs = {}
 
 
 def check_inequality(i: str, j: str, fixed: dict):
@@ -552,6 +557,10 @@ def solve_model(fixed_structs: dict,
     # Status checking
     status = model.Status
     if status in (GRB.OPTIMAL, GRB.TIME_LIMIT):
+        if model.ObjVal == math.inf:
+            print("Time limit reached but no optimal solution was found.")
+            sys.exit(1)
+
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
         save_results(mip_gap=model.MIPGap, 
                      obj_val=model.ObjVal, 
@@ -703,44 +712,15 @@ def move_closer():
     pass
 
 
-def all_in_one(stand_data: pd.DataFrame,
-              hw: int, 
-              hh: int,
-              output_info: bool = False,
-              multiple_solutions: int = None,
-              time_limit: int = None,
-              plot_solution: bool = True,
-              mip_gap: float = 1e-4,
-              p_com: tuple[int] = (0, 0),
-              of_type: str = "relation_matrix",
-              percentage_dist: float = 0.005,
-              percentage_close: float = 0.01,
-              number_of_configs: int = 1,
-              fixed_structs: dict = {}) -> tuple[list] | tuple[list[list]]:
+def all_in_one(settings: Settings) -> tuple[list] | tuple[list[list]]:
     '''
     Solves the model using only one phase, meaning it takes the whole data 
     and then optimizes the given problem.
 
     Parameters
     ----------
-    stand_data : pd.DataFrame
-        Input data
-    hall_width : int
-        Width of the hall
-    hall_height : int
-        Height of the hall
-    output_info : bool
-        Output information
-    multiple_solutions : int
-        Number of multiple solutions
-    time_limit : int
-        Time limit in seconds
-    mip_gap : float
-        MIP gap
-    plot_solution : bool
-        Plot solution
-    of_type : str
-        Type of output format
+    settings : Settings
+        Settings of the model
 
     Returns
     -------
@@ -751,22 +731,12 @@ def all_in_one(stand_data: pd.DataFrame,
     tuple[list]
         ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height
     '''
+    stand_data = pd.read_excel(settings.data_path)
     stand_data["area"] = stand_data["width"] * stand_data["height"]
 
     return solve_model(stand_data=stand_data,
-                       hw=hw,
-                       hh=hh,
-                       output_info=output_info,
-                       multiple_solutions=multiple_solutions,
-                       time_limit=time_limit,
-                       mip_gap=mip_gap,
-                       plot_solution=plot_solution,
-                       of_type=of_type,
-                       p_com=p_com,
-                       percentage_dist=percentage_dist,
-                       percentage_close=percentage_close,
-                       number_of_configs=number_of_configs,
-                       fixed_structs=fixed_structs)
+                       settings=settings,
+                       fixed_structs=settings.fixed_structs)
 
 
 def plot_items(placed_stand_coordinates: namedtuple, 
@@ -874,28 +844,17 @@ def determine_fontsize(x_value: int,
     return small if magnitude < 10 else (medium if magnitude < 15 else large)
 
 
-
 if __name__ == '__main__':
+    import json
     # Every fixed_structure has to start with fixed and should also have check False
-    fixed_structs = {
-        # "fixed_aisle1":{
-        #     "x": 0,
-        #     "y": hall_height//2,
-        #     "width": hw,
-        #     "height": 4  # becomes 450 in cm representation
-        #     "check": False,
-        #     "open_sides": []
-        # },
-    }
+    hall_height = 100
+    hall_width = 150
+    fixed_structs_json = 'data/fixed_structs.json'
 
     # Define the settings
-    settings = Settings(data_path="data/halls/hall_4.xlsx",
+    settings = Settings(data_path="data/halls/hall_2.xlsx",
                         time_limit=50,
                         number_of_configs=1,
-                        fixed_structs=fixed_structs)
+                        fixed_structs_json=fixed_structs_json)
 
     phase2_return = two_phase_opt(settings=settings)
-    
-    # print(phase2_return.fixed_structs)
-    # print(phase2_return.placed_stand_coordinates)
-    
