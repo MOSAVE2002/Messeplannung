@@ -26,6 +26,36 @@ class Settings:
                  mip_gap: float = 1e-4,
                  of_type: str = "relation_matrix",
                  fixed_structs: dict = {}) -> None:
+        '''
+        This class is used to define the settings of the model.
+
+        Parameters
+        ----------
+        data_path : str
+            Path to the excel file
+        hall_width : int
+            Width of the hall
+        hall_height : int
+            Height of the hall
+        percentage_close : float
+            Percentage of the relationship matrix that should be set to 1
+        percentage_dist : float
+            Percentage of the relationship matrix that should be set to -1
+        number_of_configs : int
+            The number of configurations to derive per class (maximum is 8)
+        output_info : bool
+            Whether to print output information
+        time_limit : int
+            Time limit for the model
+        mip_gap : float
+            MIP gap
+        plot_solution : bool
+            Whether to plot the solution
+        of_type : str
+            Output format
+        fixed_structs : dict
+            Dictionary of fixed objects
+        '''
         # Basic settings
         self.data_path = data_path
         self.hall_width = hall_width
@@ -115,10 +145,12 @@ def derive_params(stand_data: pd.DataFrame,
                        for idx in stand_data.index}
 
     colors = {}
+
     # {"Rot": "Reihenstand", 
     # "Orange": "Eckstand", 
     # "Grün": "Kopfstand", 
     # "Blau": "Blockstand"}
+
     # Change colors to represent the stand type
     for key, value in stand_types.items():
         if value == "r":
@@ -217,13 +249,12 @@ def derive_params(stand_data: pd.DataFrame,
 
 def solve_model(fixed_structs: dict,
                 stand_data: pd.DataFrame,
-                settings: namedtuple,
-                new_fixed_stands: namedtuple = None,
+                settings: Settings,
+                placed_stand_coordinates: namedtuple = None,
                 colors: dict = None,
                 pref_mat: pd.DataFrame = None,
                 stand_types: dict = None,
-                priority: dict = None,
-                old_open_sides: dict = None) -> namedtuple:
+                priority: dict = None) -> namedtuple:
     '''
     Function used to solve the bin packing problem.
 
@@ -233,63 +264,24 @@ def solve_model(fixed_structs: dict,
         Fixed structures
     stand_data : pd.DataFrame
         Input data
-    hw : int
-        Width of the hall
-    hh : int
-        Height of the hall
-    x_fixed : dict
-        Fixed x values
-    y_fixed : dict
-        Fixed y values
-    w_fixed : dict
-        Fixed w values
-    h_fixed : dict
-        Fixed h values
     colors : dict
         Colors of the stands
-    output_info : bool
-        Whether to print output information
-    time_limit : int
-        Time limit for the model
-    mip_gap : float
-        MIP gap
-    plot_solution : bool
-        Whether to plot the solution
-    of_type : str
-        Output format
     pref_mat : pd.DataFrame
         Preference matrix for every pair of stands
         -1: stand j is not preferred to stand i
         0: stand j is indifferent to stand i
         1: stand j is preferred to stand i
-    percentage_close : float
-        Percentage of the relationship matrix that should be set to 1
-    percentage_dist : float
-        Percentage of the relationship matrix that should be set to -1
-    number_of_configs : int
-        The number of configurations to derive per class (maximum is 8)
     stand_types : dict
         Dictionary of stand types
-    number_of_configs : int
-        Number of configurations
     stand_types : dict
         Types of stands
-    p_com : tuple[int]
-        Coordinates of the center of mass
     priority : dict
         Priority matrix
-    old_open_sides : dict
-        Old open sides
 
     Returns
     -------
-    If collect_multiple_solutions is False
-    tuple
-        ofv, x_values, y_values, w_values, h_values, colors, W, H
-
-    If collect_multiple_solutions is True
-    tuple[tuple]
-        ofv, x_values, y_values, w_values, h_values, colors, W, H
+    namedtuple
+        Struct with information about the solution
     '''
     # Derive Params from stand_data
     # preference dict and significance rating per stand needed
@@ -301,9 +293,6 @@ def solve_model(fixed_structs: dict,
                                                                                    number_of_configs=settings.number_of_configs,
                                                                                    percentage_dist=settings.percentage_dist,
                                                                                    percentage_close=settings.percentage_close)
-    
-    if old_open_sides is not None:
-        open_sides.update(old_open_sides)
     
     if colors is not None:
         colors.update(update_colors)
@@ -330,16 +319,16 @@ def solve_model(fixed_structs: dict,
 
     # Add the stands from the previous iteration
     # to the fixed structs as so called fixed stands
-    if new_fixed_stands is not None:
+    if placed_stand_coordinates is not None:
         fixed_structs.update({
             f"fixed_stand_{stand}": {
-                "x": new_fixed_stands.x[stand],
-                "y": new_fixed_stands.y[stand],
-                "width": new_fixed_stands.w[stand],
-                "height": new_fixed_stands.h[stand],
+                "x": placed_stand_coordinates.x[stand],
+                "y": placed_stand_coordinates.y[stand],
+                "width": placed_stand_coordinates.w[stand],
+                "height": placed_stand_coordinates.h[stand],
                 "check": True,
                 "open_sides": open_sides[stand.split("_")[1]],
-            } for stand in new_fixed_stands.x.keys()
+            } for stand in placed_stand_coordinates.x.keys()
         })
 
     # Extend I, the set of all objects with the fixed structs
@@ -573,13 +562,16 @@ def solve_model(fixed_structs: dict,
 
     else:
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
-        save_results(mip_gap=model.MIPGap, obj_val=model.ObjVal, computing_time=computing_time, time_limit=settings.time_limit)
+        save_results(mip_gap=model.MIPGap, 
+                     obj_val=model.ObjVal, 
+                     computing_time=computing_time, 
+                     time_limit=settings.time_limit)
 
     # GET VARIABLES AND SOLUTION
     used_objects = [i for i in I if U[i].X == 1]
     used_stands = [stand for stand in used_objects 
-                      if stand.startswith("fixed_stand")
-                      or not stand.startswith("fixed")]
+                   if not stand.startswith('fixed')
+                   or stand.startswith("fixed_stand")]
     
     ofv = model.ObjVal
 
@@ -589,60 +581,55 @@ def solve_model(fixed_structs: dict,
         print(f"Unused stands: {set(used_stand_ids) - set(unique_stand_ids)}")
 
     # positions and dimensions
-    x_values = {stand: X[stand].X 
+    x_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): X[stand].X 
                 for stand in used_stands}
     
-    y_values = {stand: Y[stand].X 
+    y_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): Y[stand].X 
                 for stand in used_stands}
 
-    w_values = {stand: width[stand] 
+    w_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): width[stand] 
                 for stand in used_stands}
     
-    h_values = {stand: height[stand] 
+    h_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): height[stand] 
                 for stand in used_stands}
     
-    standCoordinates = namedtuple("standCoordinates", ["x", "y", "w", "h"])
-    stand_coordinates = standCoordinates(x=x_values, y=y_values, w=w_values, h=h_values)
-
-    # plot_x = {x: x_values[x] for x in x_values}
-    # plot_y = {y: y_values[y] for y in y_values}
-    # plot_w = {w: w_values[w] for w in w_values}
-    # plot_h = {h: h_values[h] for h in h_values}
-    
-    # if new_fixed_stands is not None:
-    #     plot_x.update(new_fixed_stands["x"])
-    #     plot_y.update(new_fixed_stands["y"])
-    #     plot_w.update(new_fixed_stands["w"])
-    #     plot_h.update(new_fixed_stands["h"])
+    placedStandCoordinates = namedtuple("placedStandCoordinates", ["x", "y", "w", "h"])
+    placed_stand_coordinates = placedStandCoordinates(x=x_values, y=y_values, w=w_values, h=h_values)
 
     if settings.plot_solution:
-        plot_items(stand_coordinates=stand_coordinates,
+        plot_items(placed_stand_coordinates=placed_stand_coordinates,
                 colors=colors,
                 hall_width=settings.hall_width,
                 hall_height=settings.hall_height)
-        
+
+    # Remove stands from fixed_structs
+    fixed_structs = {key: value for key, value in fixed_structs.items() 
+                     if key not in used_stands}
+
     ReturnValues = namedtuple('SolveModel', ['ofv', 
-                                            'stand_coordinates', 
+                                            'placed_stand_coordinates', 
                                             'colors', 
                                             'hw', 
                                             'hh', 
                                             'fixed_structs', 
-                                            'open_sides',
                                             'model','X','Y','yh','xw','U','l','b'])
 
     solve_model_return = ReturnValues(ofv, 
-                                      stand_coordinates, 
+                                      placed_stand_coordinates, 
                                       colors, 
                                       settings.hall_width, 
                                       settings.hall_height, 
                                       fixed_structs, 
-                                      open_sides,
                                       model, X, Y, yh, xw, U, l, b)
     
     return solve_model_return
 
 
-def two_phase_opt(settings: namedtuple,
+def two_phase_opt(settings: Settings,
                 stand_types: dict = None,
                 pref_mat: dict = None,
                 priority: dict = None,
@@ -673,10 +660,9 @@ def two_phase_opt(settings: namedtuple,
     # PHASE 2
     settings.of_type = "max_number_of_stands"
     phase2_return = solve_model(stand_data=small_stands,
-                                new_fixed_stands=phase1_return.stand_coordinates,
+                                placed_stand_coordinates=phase1_return.placed_stand_coordinates,
                                 colors=phase1_return.colors,
                                 settings=settings,
-                                old_open_sides=phase1_return.open_sides,
                                 fixed_structs=phase1_return.fixed_structs)
         
     return phase2_return
@@ -781,7 +767,7 @@ def all_in_one(stand_data: pd.DataFrame,
                        fixed_structs=fixed_structs)
 
 
-def plot_items(stand_coordinates: namedtuple, 
+def plot_items(placed_stand_coordinates: namedtuple, 
                colors: list,
                hall_width: int,
                hall_height: int) -> None:
@@ -790,7 +776,7 @@ def plot_items(stand_coordinates: namedtuple,
 
     Parameters
     ----------
-    stand_coordinates : namedtuple
+    placed_stand_coordinates : namedtuple
         Named tuple containing the coordinates of the stands
     colors : list
         List of colors
@@ -808,23 +794,23 @@ def plot_items(stand_coordinates: namedtuple,
     ax = fig.add_subplot(111)
 
     # Plot the items
-    for i in stand_coordinates.x.keys():
-        if i.startswith("fixed_stand"):
-            stand_number = i.split("_")[2] # fixed_stand_<number>_<type> -> 2
+    for i in placed_stand_coordinates.x.keys():
+        # if i.startswith("fixed_stand"):
+        #     stand_number = i.split("_")[2] # fixed_stand_<number>_<type> -> 2
 
-        else:
-            stand_number = i.split("_")[0] # <number>_<type> -> 0
+        # else:
+        stand_number = i.split("_")[0] # <number>_<type> -> 0
 
-        rect = plt.Rectangle((stand_coordinates.x[i], stand_coordinates.y[i]), 
-                            stand_coordinates.w[i], 
-                            stand_coordinates.h[i], 
+        rect = plt.Rectangle((placed_stand_coordinates.x[i], placed_stand_coordinates.y[i]), 
+                            placed_stand_coordinates.w[i], 
+                            placed_stand_coordinates.h[i], 
                             edgecolor='black', 
                             facecolor=colors[stand_number])
         ax.add_patch(rect)
         
         # Add text inside the rectangle
-        ax.text(stand_coordinates.x[i] + stand_coordinates.w[i] / 2, 
-                stand_coordinates.y[i] + stand_coordinates.h[i] / 2, 
+        ax.text(placed_stand_coordinates.x[i] + placed_stand_coordinates.w[i] / 2, 
+                placed_stand_coordinates.y[i] + placed_stand_coordinates.h[i] / 2, 
                 stand_number, color='white', 
                 fontsize=8, ha='center', 
                 va='center',
@@ -903,6 +889,9 @@ if __name__ == '__main__':
                         number_of_configs=2,
                         fixed_structs=fixed_structs)
 
-    two_phase_opt(settings=settings,
-                  fixed_structs=fixed_structs)
+    phase2_return = two_phase_opt(settings=settings,
+                                  fixed_structs=fixed_structs)
+    
+    print(phase2_return.fixed_structs)
+    print(phase2_return.placed_stand_coordinates)
     
