@@ -551,21 +551,21 @@ def solve_model(fixed_structs: dict,
 
     # Status checking
     status = model.Status
-    if status in (GRB.INF_OR_UNBD, GRB.INFEASIBLE, GRB.UNBOUNDED):
-        print("The model cannot be solved because it is infeasible or "
-              "unbounded")
-        sys.exit(1)
-
-    if status not in (GRB.OPTIMAL, GRB.TIME_LIMIT):
-        print(f"Optimization was stopped with status {status}.")
-        sys.exit(1)
-
-    else:
+    if status in (GRB.OPTIMAL, GRB.TIME_LIMIT):
         print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
         save_results(mip_gap=model.MIPGap, 
                      obj_val=model.ObjVal, 
                      computing_time=computing_time, 
                      time_limit=settings.time_limit)
+        
+    elif status in (GRB.INF_OR_UNBD, GRB.INFEASIBLE, GRB.UNBOUNDED):
+        print("The model cannot be solved because it is infeasible or "
+              "unbounded")
+        sys.exit(1)
+
+    else:
+        print(f"Optimization was stopped with status {status}.")
+        sys.exit(1)
 
     # GET VARIABLES AND SOLUTION
     used_objects = [i for i in I if U[i].X == 1]
@@ -598,7 +598,10 @@ def solve_model(fixed_structs: dict,
                 for stand in used_stands}
     
     placedStandCoordinates = namedtuple("placedStandCoordinates", ["x", "y", "w", "h"])
-    placed_stand_coordinates = placedStandCoordinates(x=x_values, y=y_values, w=w_values, h=h_values)
+    placed_stand_coordinates = placedStandCoordinates(x=x_values, 
+                                                      y=y_values, 
+                                                      w=w_values, 
+                                                      h=h_values)
 
     if settings.plot_solution:
         plot_items(placed_stand_coordinates=placed_stand_coordinates,
@@ -632,8 +635,7 @@ def solve_model(fixed_structs: dict,
 def two_phase_opt(settings: Settings,
                 stand_types: dict = None,
                 pref_mat: dict = None,
-                priority: dict = None,
-                fixed_structs: dict = {}) -> namedtuple:
+                priority: dict = None) -> namedtuple:
     # Load data
     stand_data = pd.read_excel(settings.data_path)
 
@@ -655,7 +657,7 @@ def two_phase_opt(settings: Settings,
                                 stand_types=stand_types,
                                 pref_mat=pref_mat,
                                 priority=priority,
-                                fixed_structs=fixed_structs)
+                                fixed_structs=settings.fixed_structs)
 
     # PHASE 2
     settings.of_type = "max_number_of_stands"
@@ -795,10 +797,6 @@ def plot_items(placed_stand_coordinates: namedtuple,
 
     # Plot the items
     for i in placed_stand_coordinates.x.keys():
-        # if i.startswith("fixed_stand"):
-        #     stand_number = i.split("_")[2] # fixed_stand_<number>_<type> -> 2
-
-        # else:
         stand_number = i.split("_")[0] # <number>_<type> -> 0
 
         rect = plt.Rectangle((placed_stand_coordinates.x[i], placed_stand_coordinates.y[i]), 
@@ -841,15 +839,21 @@ def save_results(mip_gap: float,
     os.makedirs(results_directory, exist_ok=True)
     # Create a dictionary with all results
     if obj_val == math.inf:
-        obj_rounded = math.inf
+        obj_val = math.inf
 
     else:
-        obj_rounded = round(obj_val,2)
+        obj_val = round(obj_val,2)
+
+    if mip_gap == math.inf:
+        mip_gap = math.inf
+    
+    else:
+        mip_gap = round(mip_gap)
 
     results = {
         'time_in_s': round(computing_time, 2),
-        'ofv': obj_rounded,
-        'mip_gap': round(mip_gap),
+        'ofv': obj_val,
+        'mip_gap': mip_gap,
         'time_limit': time_limit}
 
     # Use the DictWriter to write the result dict to a csv file
@@ -885,13 +889,13 @@ if __name__ == '__main__':
     }
 
     # Define the settings
-    settings = Settings(time_limit=50,
-                        number_of_configs=2,
+    settings = Settings(data_path="data/halls/hall_4.xlsx",
+                        time_limit=50,
+                        number_of_configs=1,
                         fixed_structs=fixed_structs)
 
-    phase2_return = two_phase_opt(settings=settings,
-                                  fixed_structs=fixed_structs)
+    phase2_return = two_phase_opt(settings=settings)
     
-    print(phase2_return.fixed_structs)
-    print(phase2_return.placed_stand_coordinates)
+    # print(phase2_return.fixed_structs)
+    # print(phase2_return.placed_stand_coordinates)
     
