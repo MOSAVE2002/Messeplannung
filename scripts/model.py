@@ -17,8 +17,8 @@ class Settings:
                  data_path: str = "data/halls/hall_2.xlsx",
                  hall_width: int = 150,
                  hall_height: int = 100,
-                 percentage_dist: float = 0.005,
-                 percentage_close: float = 0.01,
+                 percentage_dist: float = 0.001,
+                 percentage_close: float = 0.002,
                  number_of_configs: int = 1,
                  output_info: bool = True,
                  plot_solution: bool = True,
@@ -78,6 +78,179 @@ class Settings:
             self.fixed_structs = {}
 
 
+class Params:
+    def __init__(self, 
+                 settings: Settings,
+                 stand_types: dict = None,
+                 preference: dict = None,
+                 priority: dict = None) -> None:
+        # Setting a seed
+        random.seed(1337)
+
+        self.settings = settings
+        self.stand_data = pd.read_excel(settings.data_path)
+
+        # Calculate area
+        self.stand_data["area"] = self.stand_data["width"] * self.stand_data["height"]
+
+        self.big_stands = self.stand_data[self.stand_data["area"] > 50]
+        self.small_stands = self.stand_data[self.stand_data["area"] <= 50]
+
+        # Drop unnecessary columns
+        if "Continuous_w" in self.stand_data.columns:
+            self.stand_data.drop(columns=['Continuous_w', 'Continuous_h'], inplace=True)
+
+        self.stand_indices = list(self.stand_data.index)
+
+        if stand_types is None:
+            self.generate_stand_types()
+
+        self.generate_colors()
+        self.get_width_and_height()
+        self.generate_open_sides()
+        
+        if preference is None:
+            self.generate_preferences()
+        
+        if priority is None:
+            self.generate_priority()
+
+        if self.settings.output_info:
+            print("Preference Matrix: ", 
+                self.pref_mat, 
+                "Priority Matrix: ", 
+                self.prio_mat, sep="\n")
+            
+        self.I = list(self.width.keys())
+
+    
+    def change_I(self, type: str = "default", list_of_indices: list = None) -> None:
+        if list_of_indices is not None:
+            self.I = [element for element in self.width.keys() 
+                        if element.split("_")[0]
+                        in list_of_indices]
+        else:
+            if type == "default":
+                self.I = list(self.width.keys())
+
+            elif type == "small":
+                self.I = [element for element in self.width.keys() 
+                        if int(element.split("_")[0]) 
+                        in self.small_stands.index]
+
+            elif type == "big":
+                self.I = [element for element in self.width.keys() 
+                        if int(element.split("_")[0]) 
+                        in self.big_stands.index]
+
+
+    def generate_stand_types(self) -> dict:
+        self.types = ["r", "e", "k", "b"]
+        self.stand_types = {idx: random.choice(self.types) 
+                    for idx in self.stand_indices}
+    
+
+    def generate_colors(self) -> None:
+        self.colors = {}
+
+        # {"Rot": "Reihenstand", 
+        # "Orange": "Eckstand", 
+        # "Grün": "Kopfstand", 
+        # "Blau": "Blockstand"}
+        # Change colors to represent the stand type
+        for key, value in self.stand_types.items():
+            if value == "r":
+                self.colors[str(key)] = "tab:red" # Reihenstand 
+            
+            elif value == "e":
+                self.colors[str(key)] = "tab:orange" # Eckstand
+            
+            elif value == "k":
+                self.colors[str(key)] = "tab:green" # Kopfstand
+            
+            elif value == "b":
+                self.colors[str(key)] = "tab:blue" # Blockstand
+        
+
+    def get_width_and_height(self) -> None:
+        self.width, self.height = {}, {}
+        for stand_index in self.stand_indices:
+            for i in range(1, self.settings.number_of_configs + 1):
+                if self.stand_types[stand_index] == "b" and i > 2:
+                    continue
+
+                elif i <= 4:
+                    self.width[f"{stand_index}_{self.stand_types[stand_index]}{i}"] = self.stand_data["width"][stand_index]
+                    self.height[f"{stand_index}_{self.stand_types[stand_index]}{i}"] = self.stand_data["height"][stand_index]
+
+                else:
+                    self.width[f"{stand_index}_{self.stand_types[stand_index]}{i}"] = self.stand_data["height"][stand_index]
+                    self.height[f"{stand_index}_{self.stand_types[stand_index]}{i}"] = self.stand_data["width"][stand_index]
+
+
+    def generate_open_sides(self) -> None:
+        self.open_sides = {}
+
+        for stand_type in self.types:
+            for number in range(1, self.settings.number_of_configs + 1):
+                if stand_type == "r":
+                    if number // 5 == 0:
+                        self.open_sides[f"{stand_type}{number}"] = [number]
+
+                    else:
+                        self.open_sides[f"{stand_type}{number}"] = [number % 4 + 1]
+
+                elif stand_type == "e":
+                    dict_e = {1: [1, 2], 2: [2, 3], 3: [3, 4], 4: [1, 4],
+                            5: [1, 4], 6: [1, 2], 7: [2, 3], 8: [3, 4]}
+
+                    self.open_sides[f"{stand_type}{number}"] = dict_e[number]
+
+                elif stand_type == "k":
+                    if number // 5 == 0:
+                        ret = [i for i in range(1, 5)]
+                        ret.remove(number)
+
+                        self.open_sides[f"{stand_type}{number}"] = ret
+
+                    else:
+                        ret = [i for i in range(1, 5)]
+                        ret.remove(number % 4 + 1)
+
+                        self.open_sides[f"{stand_type}{number}"] = ret
+
+                elif stand_type == "b":
+                    if number > 2:
+                        break
+                    
+                    # All sides are open
+                    self.open_sides[f"{stand_type}{number}"] = [i for i in range(1, 5)]
+
+
+    def generate_preferences(self) -> None:
+        self.pref_mat = {}
+        for i in self.stand_indices:
+                for j in self.stand_indices:
+                    if i != j:
+                        random_int = random.randint(1, 10000)
+
+                        if random_int > 10000 * (1 - self.settings.percentage_dist):
+                            self.pref_mat[(str(i), str(j))] = -1
+
+                        elif random_int > 9950 * (1 - self.settings.percentage_dist - self.settings.percentage_close):
+                            self.pref_mat[(str(i), str(j))] = 1
+        
+
+    def generate_priority(self) -> None:
+        # Randomly generate the priority matrix
+        priority_set = [1, 2, 3, 4, 5]
+        median = self.stand_data["area"].median()
+        
+        
+        self.prio_mat = {str(key): max(priority_set) if self.stand_data["area"][key] > median 
+                        else random.choice(priority_set[:-1]) for key in self.stand_indices}
+            
+
 def check_inequality(i: str, j: str, fixed: dict):
     '''
     Helper function to check for inequality between object i and object j. Mostly
@@ -106,161 +279,12 @@ def check_inequality(i: str, j: str, fixed: dict):
         if i in fixed and j in fixed:
             return False
         return True
-    
-
-def derive_params(stand_data: pd.DataFrame, 
-                  pref_mat: dict = None,
-                  priority: dict = None,
-                  stand_types: str = None,
-                  number_of_configs: int = 1,
-                  percentage_dist: float = 0.005,
-                  percentage_close: float = 0.02,
-                  print_pref_and_priority: bool = False) -> tuple[dict, pd.DataFrame]:
-    '''
-    Function used to derive the data in the form the models needs from the input data.
-
-    Parameters
-    ----------
-    stand_data : pd.DataFrame
-        Input data
-    pref_mat : dict
-        Preference matrix for every pair of stands
-        -1: stand j is not preferred to stand i
-        0: stand j is indifferent to stand i
-        1: stand j is preferred to stand i
-    priority : dict
-        priority rating for every stand
-    number_of_configs : int
-        The number of configurations to derive per class (maximum is 8)
-    percentage_dist : float
-        Percentage of the relationship matrix that should be set to -1
-    percentage_close : float
-        Percentage of the relationship matrix that should be set to 1
-
-    Returns
-    -------
-    tuple
-        wr, hr, colors, pref_mat, priority
-    '''
-    # Setting a seed
-    random.seed(1337)
-
-    types = ["r", "e", "k", "b"]
-    if stand_types is None:
-        stand_types = {idx: random.choice(types) 
-                       for idx in stand_data.index}
-
-    colors = {}
-
-    # {"Rot": "Reihenstand", 
-    # "Orange": "Eckstand", 
-    # "Grün": "Kopfstand", 
-    # "Blau": "Blockstand"}
-
-    # Change colors to represent the stand type
-    for key, value in stand_types.items():
-        if value == "r":
-            colors[str(key)] = "tab:red" # Reihenstand 
-        
-        elif value == "e":
-            colors[str(key)] = "tab:orange" # Eckstand
-        
-        elif value == "k":
-            colors[str(key)] = "tab:green" # Kopfstand
-        
-        elif value == "b":
-            colors[str(key)] = "tab:blue" # Blockstand
-    
-    width, height = {}, {}
-    for stand_index in stand_data.index:
-        for i in range(1, number_of_configs + 1):
-            if stand_types[stand_index] == "b" and i > 2:
-                continue
-
-            elif i <= 4:
-                width[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["width"][stand_index]
-                height[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["height"][stand_index]
-
-            else:
-                width[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["height"][stand_index]
-                height[f"{stand_index}_{stand_types[stand_index]}{i}"] = stand_data["width"][stand_index]
-
-    open_sides = {}
-    for stand_type in types:
-        for number in range(1, number_of_configs + 1):
-            if stand_type == "r":
-                if number // 5 == 0:
-                    open_sides[f"{stand_type}{number}"] = [number]
-
-                else:
-                    open_sides[f"{stand_type}{number}"] = [number % 4 + 1]
-
-            elif stand_type == "e":
-                dict_e = {1: [1, 2], 2: [2, 3], 3: [3, 4], 4: [1, 4],
-                          5: [1, 4], 6: [1, 2], 7: [2, 3], 8: [3, 4]}
-
-                open_sides[f"{stand_type}{number}"] = dict_e[number]
-
-            elif stand_type == "k":
-                if number // 5 == 0:
-                    ret = [i for i in range(1, 5)]
-                    ret.remove(number)
-
-                    open_sides[f"{stand_type}{number}"] = ret
-
-                else:
-                    ret = [i for i in range(1, 5)]
-                    ret.remove(number % 4 + 1)
-
-                    open_sides[f"{stand_type}{number}"] = ret
-
-            elif stand_type == "b":
-                if number > 2:
-                    break
-                
-                # All sides are open
-                open_sides[f"{stand_type}{number}"] = [i for i in range(1, 5)]
-
-    # Randomly generate the preference matrix
-    if pref_mat is None:
-        pref_mat = dict()
-
-        for i in stand_data.index:
-            for j in stand_data.index:
-                if i != j:
-                    random_int = random.randint(1, 1000)
-
-                    if random_int > 1000 * (1 - percentage_dist):
-                        pref_mat[(str(i), str(j))] = -1
-
-                    elif random_int > 980 * (1 - percentage_dist - percentage_close):
-                        pref_mat[(str(i), str(j))] = 1
-
-    # Randomly generate the priority matrix
-    priority_set = [1, 2, 3, 4, 5]
-    median = stand_data["area"].median()
-    
-    if priority is None:
-        priority = {str(key): max(priority_set) if stand_data["area"][key] > median 
-                        else random.choice(priority_set[:-1]) for key in stand_data.index}
-
-    if print_pref_and_priority:
-        print("Preference Matrix: ", 
-            pref_mat, 
-            "Priority Matrix: ", 
-            priority, sep="\n")
-    
-    return width, height, colors, pref_mat, priority, open_sides
 
 
 def solve_model(fixed_structs: dict,
-                stand_data: pd.DataFrame,
                 settings: Settings,
-                placed_stand_coordinates: namedtuple = None,
-                colors: dict = None,
-                pref_mat: pd.DataFrame = None,
-                stand_types: dict = None,
-                priority: dict = None) -> namedtuple:
+                params: Params,
+                placed_stand_coordinates: namedtuple = None) -> namedtuple:
     '''
     Function used to solve the bin packing problem.
 
@@ -289,34 +313,18 @@ def solve_model(fixed_structs: dict,
     namedtuple
         Struct with information about the solution
     '''
-    # Derive Params from stand_data
-    # preference dict and significance rating per stand needed
-    # s_i and p_ij
-    width, height, update_colors, preference, priority, open_sides = derive_params(stand_data=stand_data,
-                                                                                   pref_mat=pref_mat,
-                                                                                   priority=priority,
-                                                                                   stand_types=stand_types,
-                                                                                   number_of_configs=settings.number_of_configs,
-                                                                                   percentage_dist=settings.percentage_dist,
-                                                                                   percentage_close=settings.percentage_close)
-    
-    if colors is not None:
-        colors.update(update_colors)
-    
-    else:
-        colors = update_colors
-
     # Parameters
     alpha = 1
     g = 3
     distance_of_types = ["relation_matrix", 
-                         "relation_matrix_big_m", 
-                         "com_z_dist", 
+                         "relation_matrix_big_m",  
                          "relation_matrix_max_stands"]
+    
     U_smaller_equal_one = ["max_number_of_stands", 
                             "relation_matrix_max_stands",
                             "relation_matrix_big_m"]
-    I = list(width.keys())
+    
+    I = params.I.copy()
 
     # If ground truth not defined add it to the fixed structs
     if "fixed_ground_truth" not in fixed_structs.keys():
@@ -339,24 +347,55 @@ def solve_model(fixed_structs: dict,
                 "width": placed_stand_coordinates.w[stand],
                 "height": placed_stand_coordinates.h[stand],
                 "check": True,
-                "open_sides": open_sides[stand.split("_")[1]],
+                "open_sides": params.open_sides[stand.split("_")[1]],
             } for stand in placed_stand_coordinates.x.keys()
         })
 
     # Extend I, the set of all objects with the fixed structs
     I.extend([key for key in fixed_structs.keys()])
 
-    unique_stand_ids = [i.split("_")[0] for i in I if not i.startswith("fixed")]
+    I_bigger_J, I_smaller_J, unique_stand_ids, relevant_IJ, negative_relevant_IJ, positive_relevant_IJ = [], [], [], [], [], []
+    for i in I:
+        if not i.startswith("fixed"):
+                clean_i = i.split("_")[0]
 
-    # Define I_smaller_J and I_bigger_J for distance calculation
-    I_smaller_J = [(i, j) for i in I for j in I if 
-                   not (i.startswith("fixed") or j.startswith("fixed")) 
-                   and int(i.split("_")[0]) < int(j.split("_")[0])]
+        else:
+            if i.startswith("fixed_stand"):
+                clean_i = i.split("_")[2] 
+
+            else:
+                continue  
+
+        unique_stand_ids.append(clean_i)
+
+        for j in I:
+            if not j.startswith("fixed"):
+                clean_j = j.split("_")[0]
+
+            else:
+                if j.startswith("fixed_stand"):
+                    clean_j = j.split("_")[2] 
+
+                else:
+                    continue 
+
+            if (clean_i, clean_j) in params.pref_mat.keys():
+                relevant_IJ.append((i, j))
+
+                if int(clean_i) > int(clean_j):
+                    I_bigger_J.append((i, j))
+                
+                elif int(clean_i) < int(clean_j):
+                    I_smaller_J.append((i, j))
+
+                if params.pref_mat[(clean_i, clean_j)] == -1:
+                    negative_relevant_IJ.append((i, j))
+
+                elif params.pref_mat[(clean_i, clean_j)] == 1:
+                    positive_relevant_IJ.append((i, j))
     
-    I_bigger_J = [(i, j) for i in I for j in I if 
-                  not (i.startswith("fixed") or j.startswith("fixed")) 
-                  and int(i.split("_")[0]) > int(j.split("_")[0])]
-    
+    unique_stand_ids = sorted(list(set(unique_stand_ids)))
+
     # Log the computing time
     starting_time = time.perf_counter()
 
@@ -374,6 +413,9 @@ def solve_model(fixed_structs: dict,
     U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
     X = model.addVars(I, lb=0, ub=settings.hall_width, vtype=GRB.CONTINUOUS, name="X") # X location of item i
     Y = model.addVars(I, lb=0, ub=settings.hall_height, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
+
+    width = params.width.copy()
+    height = params.height.copy()
 
     # Adding fixed objects
     for key, value in fixed_structs.items():
@@ -401,50 +443,29 @@ def solve_model(fixed_structs: dict,
 
     # For distance
     if settings.of_type in distance_of_types:
-        d_x = model.addVars(I, I, lb=0, ub=settings.hall_width, vtype=GRB.CONTINUOUS, name="d_x")
-        d_y = model.addVars(I, I, lb=0, ub=settings.hall_height, vtype=GRB.CONTINUOUS, name="d_y")
-        selected = model.addVars(I, I, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
-        z_dist = model.addVars(I, I, lb=0, ub=settings.hall_width+settings.hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
+        d_x = model.addVars(relevant_IJ, lb=0, ub=settings.hall_width, vtype=GRB.CONTINUOUS, name="d_x")
+        d_y = model.addVars(relevant_IJ, lb=0, ub=settings.hall_height, vtype=GRB.CONTINUOUS, name="d_y")
+        selected = model.addVars(relevant_IJ, vtype=GRB.BINARY, name="selected") # 1 if i and j are selected else 0
+        z_p = model.addVars(positive_relevant_IJ, lb=0, ub=settings.hall_width+settings.hall_height, vtype=GRB.CONTINUOUS, name="z_p")
+        z_n = model.addVars(negative_relevant_IJ, lb=0, ub=settings.hall_width+settings.hall_height, vtype=GRB.CONTINUOUS, name="z_n")
             
     # OBJECTIVE FUNCTION
     if settings.of_type in ["relation_matrix", 
                             "relation_matrix_max_stands"]:
-        if settings.number_of_configs == 1:
-            model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                            for (i, j) in I_smaller_J if (i.split("_")[0], 
-                                                                        j.split("_")[0]) in preference.keys()) + 
-                                gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
-                                            for (i, j) in I_bigger_J if (i.split("_")[0], 
-                                                                        j.split("_")[0]) in preference.keys())), 
-                                        gp.GRB.MINIMIZE)
-        
-        else:
-            model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (settings.hall_width + settings.hall_height - z_dist[i, j])) 
-                                        for (i, j) in I_smaller_J if (i.split("_")[0], 
-                                                                      j.split("_")[0]) in preference.keys()) + 
-                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * (settings.hall_width + settings.hall_height - z_dist[j, i])) 
-                                        for (i, j) in I_bigger_J if (i.split("_")[0], 
-                                                                      j.split("_")[0]) in preference.keys())), 
-                                    gp.GRB.MAXIMIZE)
-        
-    elif settings.of_type == "relation_matrix_big_m":
-        M_0 = 100000
-        number_of_stands = len(list(colors.keys()))
-        model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
-                                        for (i, j) in I_smaller_J if (i.split("_")[0], 
-                                                                      j.split("_")[0]) in preference.keys()) + 
-                            gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[j, i]) 
-                                        for (i, j) in I_bigger_J if (i.split("_")[0], 
-                                                                      j.split("_")[0]) in preference.keys())
-                            + M_0 * (number_of_stands - gp.quicksum(U[i] for i in I))), 
+        model.setObjective((gp.quicksum((params.prio_mat[(i.split("_")[0] if not 
+                                                            i.startswith("fixed_stand") else i.split("_")[2])] ** alpha * params.pref_mat[(i.split("_")[0] if not 
+                                                            i.startswith("fixed_stand") else i.split("_")[2]), (j.split("_")[0] if not 
+                                                            j.startswith("fixed_stand") else j.split("_")[2])] * z_p[i, j]) 
+                                    for (i, j) in positive_relevant_IJ)) - 
+                                    gp.quicksum((params.prio_mat[(i.split("_")[0] if not 
+                                                            i.startswith("fixed_stand") else i.split("_")[2])] ** alpha * params.pref_mat[(i.split("_")[0] if not 
+                                                            i.startswith("fixed_stand") else i.split("_")[2]), (j.split("_")[0] if not 
+                                                            j.startswith("fixed_stand") else j.split("_")[2])] * z_n[i, j]) 
+                                    for (i, j) in negative_relevant_IJ), 
                                     gp.GRB.MINIMIZE)
         
     elif settings.of_type == "max_number_of_stands":
         model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
-        
-    elif settings.of_type == "com_z_dist":
-        model.setObjective(gp.quicksum(z_dist[i, "fixed_ground_truth"] for i in I
-                                    if not i.startswith("fixed")), gp.GRB.MINIMIZE)
 
     elif settings.of_type == "com_sum_x_y":
         model.setObjective(gp.quicksum((X[i] - settings.p_com[0]) + (Y[i] - settings.p_com[1]) for i in I
@@ -453,20 +474,23 @@ def solve_model(fixed_structs: dict,
         raise ValueError("Invalid objective function type")
 
     # CONSTRAINTS 
+    I_without_fixed = [i for i in I if not i.startswith("fixed") or i.startswith("fixed_stand")]
     if settings.of_type in U_smaller_equal_one:
-        model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
+        model.addConstrs(gp.quicksum(U[i] for i in I_without_fixed if (i.split("_")[0] if not 
+                                                            i.startswith("fixed_stand") else i.split("_")[2]) == str(u)) <= 1 
                                             for u in unique_stand_ids)
         
     else:
-        model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) == 1 
+        model.addConstrs(gp.quicksum(U[i] for i in I_without_fixed if (i.split("_")[0] if not 
+                                                            i.startswith("fixed_stand") else i.split("_")[2]) == str(u)) == 1 
                                         for u in unique_stand_ids)
             
     # Ensures that two items do not overlap
     # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
     for i in I:
         configI = i.split("_")[1]
-        openSidesI = (open_sides[configI] 
-                  if configI in open_sides.keys()
+        openSidesI = (params.open_sides[configI] 
+                  if configI in params.open_sides.keys()
                   else fixed_structs[i]["open_sides"])
         
         if not i.startswith("fixed"):
@@ -479,36 +503,22 @@ def solve_model(fixed_structs: dict,
             model.addConstr(xw[i] == width[i] * U[i])
             model.addConstr(yh[i] == height[i] * U[i])
 
-            if settings.number_of_configs > 1:
-                if 3 in openSidesI:
-                    model.addConstr(X[i] + xw[i] <= (settings.hall_width - g))
-                    
-                else:
-                    model.addConstr(X[i] + xw[i] <= settings.hall_width)
-
-                if 4 in openSidesI:
-                    model.addConstr(Y[i] + yh[i] <= (settings.hall_height - g))
-                    
-                else:
-                    model.addConstr(Y[i] + yh[i] <= settings.hall_height)
-
-            else:
-                if 3 in openSidesI:
-                    model.addConstr(X[i] + xw[i] <= (settings.hall_width - g) * U[i])
+            if 3 in openSidesI:
+                model.addConstr(X[i] + xw[i] <= (settings.hall_width - g))
                 
-                else:
-                    model.addConstr(X[i] + xw[i] <= settings.hall_width * U[i])
+            else:
+                model.addConstr(X[i] + xw[i] <= settings.hall_width)
 
-                if 4 in openSidesI:
-                    model.addConstr(Y[i] + yh[i] <= (settings.hall_height - g) * U[i])
-                    
-                else:
-                    model.addConstr(Y[i] + yh[i] <= settings.hall_height * U[i])
+            if 4 in openSidesI:
+                model.addConstr(Y[i] + yh[i] <= (settings.hall_height - g))
+                
+            else:
+                model.addConstr(Y[i] + yh[i] <= settings.hall_height)
 
         for j in I:
             configJ = j.split("_")[1]
-            openSidesJ = (open_sides[configJ] 
-                if configJ in open_sides.keys() 
+            openSidesJ = (params.open_sides[configJ] 
+                if configJ in params.open_sides.keys() 
                 else fixed_structs[j]["open_sides"])
             
             if check_inequality(i, j, fixed_structs):
@@ -526,7 +536,7 @@ def solve_model(fixed_structs: dict,
                 
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
 
-                if ((i,j) in I_smaller_J 
+                if ((i,j) in relevant_IJ 
                     and settings.of_type in distance_of_types): 
                         model.addConstr(d_x[i,j] >= X[i] - X[j] + (xw[i] - xw[j])/2)
                         model.addConstr(d_x[i,j] >= X[j] - X[i] + (xw[j] - xw[i])/2) 
@@ -534,27 +544,27 @@ def solve_model(fixed_structs: dict,
                         model.addConstr(d_y[i,j] >= Y[i] - Y[j] + (yh[i] - yh[j])/2)
                         model.addConstr(d_y[i,j] >= Y[j] - Y[i] + (yh[j] - yh[i])/2)
 
-    # Use selected binary to pull down z_dist
-    # If selected = 0, z_dist = 0
-    # If selected = 1, z_dist = d_x + d_y 
-    # Use selected binary to pull down z_dist
-    # If selected = 0, z_dist = 0
-    # If selected = 1, z_dist = d_x + d_y 
     if settings.of_type in distance_of_types:
         model.addConstrs(selected[i, j] + 1 >= U[i] + U[j] 
-                        for (i, j) in I_smaller_J)
+                        for (i, j) in relevant_IJ)
         
         model.addConstrs(selected[i, j] <= U[i] 
-                        for (i, j) in I_smaller_J)
+                        for (i, j) in relevant_IJ)
         
         model.addConstrs(selected[i, j] <= U[j] 
-                        for (i, j) in I_smaller_J)
+                        for (i, j) in relevant_IJ)
 
-        model.addConstrs(z_dist[i, j] >= (settings.hall_width + settings.hall_height) * (1 - selected[i, j])
-                        for (i, j) in I_smaller_J)
+        model.addConstrs(z_p[i, j] >= (settings.hall_width + settings.hall_height) * (1 - selected[i, j])
+                        for (i, j) in positive_relevant_IJ)
 
-        model.addConstrs(z_dist[i, j] >= d_x[i, j] + d_y[i, j]
-                        for (i, j) in I_smaller_J)
+        model.addConstrs(z_p[i, j] >= d_x[i, j] + d_y[i, j]
+                        for (i, j) in positive_relevant_IJ)
+        
+        model.addConstrs(z_n[i, j] <= (settings.hall_width + settings.hall_height) * selected[i, j]
+                        for (i, j) in negative_relevant_IJ)
+
+        model.addConstrs(z_n[i, j] <= d_x[i, j] + d_y[i, j]
+                        for (i, j) in negative_relevant_IJ)
 
     # OPTIMIZE
     model.optimize()
@@ -592,10 +602,12 @@ def solve_model(fixed_structs: dict,
     
     ofv = model.ObjVal
 
+    used_stand_ids = sorted([stand.split('_')[0] if not stand.startswith('fixed') 
+                          else stand.split('_')[2] for stand in used_stands])
+    unused_stands = sorted(list(set(unique_stand_ids) - set(used_stand_ids)))
+
     if settings.of_type in U_smaller_equal_one:
-        used_stand_ids = [stand.split('_')[0] for stand in used_objects 
-                          if not stand.startswith('fixed')]
-        print(f"Unused stands: {set(used_stand_ids) - set(unique_stand_ids)}")
+        print(f"Unused stands: {unused_stands}")
 
     # positions and dimensions
     x_values = {(stand if not stand.startswith('fixed') 
@@ -622,7 +634,7 @@ def solve_model(fixed_structs: dict,
 
     if settings.plot_solution:
         plot_items(placed_stand_coordinates=placed_stand_coordinates,
-                colors=colors,
+                colors=params.colors,
                 hall_width=settings.hall_width,
                 hall_height=settings.hall_height)
 
@@ -635,55 +647,54 @@ def solve_model(fixed_structs: dict,
                                             'colors', 
                                             'hw', 
                                             'hh', 
-                                            'fixed_structs', 
+                                            'fixed_structs',
+                                            'unused_stands', 
                                             'model','X','Y','yh','xw','U','l','b'])
 
     solve_model_return = ReturnValues(ofv, 
                                       placed_stand_coordinates, 
-                                      colors, 
+                                      params.colors, 
                                       settings.hall_width, 
                                       settings.hall_height, 
                                       fixed_structs, 
+                                      unused_stands,
                                       model, X, Y, yh, xw, U, l, b)
     
     return solve_model_return
 
 
 def two_phase_opt(settings: Settings,
-                scnd_phase_of = "max_number_of_stands",
-                stand_types: dict = None,
-                pref_mat: dict = None,
-                priority: dict = None) -> namedtuple:
-    # Load data
-    stand_data = pd.read_excel(settings.data_path)
-
-    # Calculate area
-    stand_data["area"] = stand_data["width"] * stand_data["height"]
-
-    # Drop unnecessary columns
-    if "Continuous_w" in stand_data.columns:
-        stand_data.drop(columns=['Continuous_w', 'Continuous_h'], inplace=True)
-
-    # Filter big stands
-    big_stands = stand_data[stand_data["area"] > 50]
-    small_stands = stand_data[stand_data["area"] <= 50]
-
+                  scnd_phase_of = "max_number_of_stands",
+                  stand_types: dict = None,
+                  preference: dict = None,
+                  priority: dict = None) -> namedtuple:
     # Initialize variables
+    params = Params(settings=settings,
+                    stand_types=stand_types,
+                    preference=preference,
+                    priority=priority)
+    params.change_I(type="big")
+    
     # PHASE 1
-    phase1_return = solve_model(stand_data=big_stands,
+    phase1_return = solve_model(params=params,
                                 settings=settings,
-                                stand_types=stand_types,
-                                pref_mat=pref_mat,
-                                priority=priority,
                                 fixed_structs=settings.fixed_structs)
 
-    # PHASE 2
+    params.change_I(type="small")
     settings.of_type = scnd_phase_of
-    phase2_return = solve_model(stand_data=small_stands,
+
+    # PHASE 2
+    phase2_return = solve_model(params=params,
                                 placed_stand_coordinates=phase1_return.placed_stand_coordinates,
-                                colors=phase1_return.colors,
                                 settings=settings,
                                 fixed_structs=phase1_return.fixed_structs)
+    
+    # params.change_I(list_of_indices=phase2_return.unused_stands)
+    # settings.of_type = "relation_matrix_max_stands" # max_number_of_stands
+    # phase3_return = solve_model(params=params,
+    #                             placed_stand_coordinates=phase2_return.placed_stand_coordinates,
+    #                             settings=settings,
+    #                             fixed_structs=phase2_return.fixed_structs)
         
     return phase2_return
 
@@ -865,4 +876,4 @@ if __name__ == '__main__':
                         # fixed_structs_json=fixed_structs_json)
 
     phase2_return = two_phase_opt(settings=settings,
-                                  scnd_phase_of="relation_matrix_max_stands") # max_number_of_stands
+                                  scnd_phase_of="relation_matrix") # max_number_of_stands
