@@ -309,7 +309,13 @@ def solve_model(fixed_structs: dict,
     # Parameters
     alpha = 1
     g = 3
-    distance_of_types = ["relation_matrix", "relation_matrix_big_m", "com_z_dist"]
+    distance_of_types = ["relation_matrix", 
+                         "relation_matrix_big_m", 
+                         "com_z_dist", 
+                         "relation_matrix_max_stands"]
+    U_smaller_equal_one = ["max_number_of_stands", 
+                            "relation_matrix_max_stands",
+                            "relation_matrix_big_m"]
     I = list(width.keys())
 
     # If ground truth not defined add it to the fixed structs
@@ -401,7 +407,8 @@ def solve_model(fixed_structs: dict,
         z_dist = model.addVars(I, I, lb=0, ub=settings.hall_width+settings.hall_height, vtype=GRB.CONTINUOUS, name="z_dist")
             
     # OBJECTIVE FUNCTION
-    if settings.of_type in ["relation_matrix", "relation_matrix_max_stands"]:
+    if settings.of_type in ["relation_matrix", 
+                            "relation_matrix_max_stands"]:
         if settings.number_of_configs == 1:
             model.setObjective((gp.quicksum((priority[i.split("_")[0]] ** alpha * preference[i.split("_")[0], j.split("_")[0]] * z_dist[i, j]) 
                                             for (i, j) in I_smaller_J if (i.split("_")[0], 
@@ -446,7 +453,7 @@ def solve_model(fixed_structs: dict,
         raise ValueError("Invalid objective function type")
 
     # CONSTRAINTS 
-    if settings.of_type in ["max_number_of_stands", "relation_matrix_max_stands"]:
+    if settings.of_type in U_smaller_equal_one:
         model.addConstrs(gp.quicksum(U[i] for i in I if i.split("_")[0] == str(u)) <= 1 
                                             for u in unique_stand_ids)
         
@@ -585,7 +592,7 @@ def solve_model(fixed_structs: dict,
     
     ofv = model.ObjVal
 
-    if settings.of_type == "relation_matrix_big_m" or settings.of_type == "max_number_of_stands":
+    if settings.of_type in U_smaller_equal_one:
         used_stand_ids = [stand.split('_')[0] for stand in used_objects 
                           if not stand.startswith('fixed')]
         print(f"Unused stands: {set(used_stand_ids) - set(unique_stand_ids)}")
@@ -643,6 +650,7 @@ def solve_model(fixed_structs: dict,
 
 
 def two_phase_opt(settings: Settings,
+                scnd_phase_of = "max_number_of_stands",
                 stand_types: dict = None,
                 pref_mat: dict = None,
                 priority: dict = None) -> namedtuple:
@@ -670,7 +678,7 @@ def two_phase_opt(settings: Settings,
                                 fixed_structs=settings.fixed_structs)
 
     # PHASE 2
-    settings.of_type = "max_number_of_stands"
+    settings.of_type = scnd_phase_of
     phase2_return = solve_model(stand_data=small_stands,
                                 placed_stand_coordinates=phase1_return.placed_stand_coordinates,
                                 colors=phase1_return.colors,
@@ -688,11 +696,7 @@ def iterative_approach():
     4. while (ofv gets better OR number of used stands increases):
         1. move_closer() with com objective function (adapt solve_model for this)
 
-        2. try:
-            add_smaller_stands() with relation_matrix (use solve_model for this)
-
-         except doesnt work:
-             add_smaller_stands() with max_number_of_stands (use solve_model for this)
+        2. add_smaller_stands() with relation matrix and U <= 1
 
         3. fix stands which fit in
 
@@ -856,8 +860,9 @@ if __name__ == '__main__':
 
     # Define the settings
     settings = Settings(data_path=hall_xlsx,
-                        time_limit=50,
-                        number_of_configs=1,
-                        fixed_structs_json=fixed_structs_json)
+                        time_limit=300,
+                        number_of_configs=2,)
+                        # fixed_structs_json=fixed_structs_json)
 
-    phase2_return = two_phase_opt(settings=settings)
+    phase2_return = two_phase_opt(settings=settings,
+                                  scnd_phase_of="relation_matrix_max_stands") # max_number_of_stands
