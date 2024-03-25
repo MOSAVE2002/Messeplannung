@@ -667,7 +667,7 @@ def two_phase_opt(settings: Settings,
                   scnd_phase_of = "max_number_of_stands",
                   stand_types: dict = None,
                   preference: dict = None,
-                  priority: dict = None) -> namedtuple:
+                  priority: dict = None) -> tuple[Params, namedtuple]:
     # Initialize variables
     params = Params(settings=settings,
                     stand_types=stand_types,
@@ -688,18 +688,15 @@ def two_phase_opt(settings: Settings,
                                 placed_stand_coordinates=phase1_return.placed_stand_coordinates,
                                 settings=settings,
                                 fixed_structs=phase1_return.fixed_structs)
-    
-    # params.change_I(list_of_indices=phase2_return.unused_stands)
-    # settings.of_type = "relation_matrix_max_stands" # max_number_of_stands
-    # phase3_return = solve_model(params=params,
-    #                             placed_stand_coordinates=phase2_return.placed_stand_coordinates,
-    #                             settings=settings,
-    #                             fixed_structs=phase2_return.fixed_structs)
         
-    return phase2_return
+    return params, phase2_return
 
 
-def iterative_approach():
+def iterative_approach(settings: Settings,
+                  scnd_phase_of = "max_number_of_stands",
+                  stand_types: dict = None,
+                  preference: dict = None,
+                  priority: dict = None) -> namedtuple:
     '''
     1. initialize variables
     2. two_phase_opt with relation_matrix for both phases (use two_phase_opt for this)
@@ -714,10 +711,24 @@ def iterative_approach():
         goto 4.1
     end
     '''
-    pass
+    params, phase2_return = two_phase_opt(settings=settings,
+                                          scnd_phase_of=scnd_phase_of,
+                                          stand_types=stand_types,
+                                          preference=preference,
+                                          priority=priority)
+    
+    params.change_I(list_of_indices=phase2_return.unused_stands)
+    settings.of_type = "relation_matrix_max_stands" # max_number_of_stands
+    phase3_return = solve_model(params=params,
+                                placed_stand_coordinates=phase2_return.placed_stand_coordinates,
+                                settings=settings,
+                                fixed_structs=phase2_return.fixed_structs)
 
 
-def move_closer():
+def move_closer(fixed_structs: dict,
+                settings: Settings,
+                params: Params,
+                placed_stand_coordinates: namedtuple = None) -> namedtuple:
     '''
     -> Fix yh, xw, U[i] (those variables don't need to be restricted); l and b (those restrictions gotta be kept)
     -> Don't fix x and y coordinates of stands (such that they can move closer to each other)
@@ -728,7 +739,10 @@ def move_closer():
     pass
 
 
-def all_in_one(settings: Settings) -> namedtuple:
+def all_in_one(settings: Settings,
+               stand_types: dict = None,
+                preference: dict = None,
+                priority: dict = None) -> namedtuple:
     '''
     Solves the model using only one phase, meaning it takes the whole data 
     and then optimizes the given problem.
@@ -747,11 +761,14 @@ def all_in_one(settings: Settings) -> namedtuple:
     tuple[list]
         ofv, x_values, y_values, w_values, h_values, colors, hall_width, hall_height
     '''
-    stand_data = pd.read_excel(settings.data_path)
-    stand_data["area"] = stand_data["width"] * stand_data["height"]
+    # Initialize variables
+    params = Params(settings=settings,
+                    stand_types=stand_types,
+                    preference=preference,
+                    priority=priority)
 
-    return solve_model(stand_data=stand_data,
-                       settings=settings,
+    return solve_model(settings=settings,
+                       params=params,
                        fixed_structs=settings.fixed_structs)
 
 
@@ -877,3 +894,4 @@ if __name__ == '__main__':
 
     phase2_return = two_phase_opt(settings=settings,
                                   scnd_phase_of="relation_matrix") # max_number_of_stands
+    # all_in_one(settings=settings)
