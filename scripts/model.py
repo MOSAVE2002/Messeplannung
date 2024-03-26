@@ -10,6 +10,7 @@ import time
 from collections import namedtuple
 import math
 import json
+import pickle
 
 
 class Settings:
@@ -327,15 +328,15 @@ def solve_model(fixed_structs: dict,
     I = params.I.copy()
 
     # If ground truth not defined add it to the fixed structs
-    if "fixed_ground_truth" not in fixed_structs.keys():
-        fixed_structs["fixed_ground_truth"] = {
-            "x": settings.p_com[0],
-            "y": settings.p_com[1],
-            "width": 0,
-            "height": 0,
-            "check": False, # Whether it has to be checked for open sides
-            "open_sides": [] # Which sides should be open 
-        }
+    # if "fixed_ground_truth" not in fixed_structs.keys():
+    #     fixed_structs["fixed_ground_truth"] = {
+    #         "x": settings.p_com[0],
+    #         "y": settings.p_com[1],
+    #         "width": 0,
+    #         "height": 0,
+    #         "check": False, # Whether it has to be checked for open sides
+    #         "open_sides": [] # Which sides should be open 
+    #     }
 
     # Add the stands from the previous iteration
     # to the fixed structs as so called fixed stands
@@ -688,8 +689,8 @@ def two_phase_opt(settings: Settings,
                                 placed_stand_coordinates=phase1_return.placed_stand_coordinates,
                                 settings=settings,
                                 fixed_structs=phase1_return.fixed_structs)
-        
-    return params, phase2_return
+    
+    return params, phase1_return, phase2_return
 
 
 def iterative_approach(settings: Settings,
@@ -710,33 +711,300 @@ def iterative_approach(settings: Settings,
 
         goto 4.1
     end
+
+    Comment: This is just a starting point, not fully working. 
     '''
-    params, phase2_return = two_phase_opt(settings=settings,
+    params, phase1_return, phase2_return = two_phase_opt(settings=settings,
                                           scnd_phase_of=scnd_phase_of,
                                           stand_types=stand_types,
                                           preference=preference,
                                           priority=priority)
     
-    params.change_I(list_of_indices=phase2_return.unused_stands)
-    settings.of_type = "relation_matrix_max_stands" # max_number_of_stands
-    phase3_return = solve_model(params=params,
-                                placed_stand_coordinates=phase2_return.placed_stand_coordinates,
-                                settings=settings,
-                                fixed_structs=phase2_return.fixed_structs)
+    move_closer(fixed_structs=phase2_return.fixed_structs,
+                settings=settings,
+                params=params,
+                last_phase_return=phase2_return,
+                scnd_last_phase_return=phase1_return)
+    
+    # params.change_I(list_of_indices=phase2_return.unused_stands)
+    # settings.of_type = "relation_matrix_max_stands" # max_number_of_stands
+    # phase3_return = solve_model(params=params,
+    #                             placed_stand_coordinates=phase2_return.placed_stand_coordinates,
+    #                             settings=settings,
+    #                             fixed_structs=phase2_return.fixed_structs)
 
+
+def fix_var(varOut, varIn, key):
+    varOut[key].lb = varIn[key].X
+    varOut[key].ub = varIn[key].X
+
+    return varOut
+
+
+def fix_ij_var(varOut, varIn, key, list_to_be_fixed):
+    for j in list_to_be_fixed:
+        if j != key:
+            varOut[key, j].lb = varIn[key, j].X
+            varOut[key, j].ub = varIn[key, j].X
+
+    return varOut
+
+
+def fix_ij_var_fs(varOut, varIn, key, list_to_be_fixed):
+    for j in list_to_be_fixed:
+        if j != key:
+            varOut[key, j].lb = varIn[key.removeprefix("fixed_stand_"), j.removeprefix("fixed_stand_")].X
+            varOut[key, j].ub = varIn[key.removeprefix("fixed_stand_"), j.removeprefix("fixed_stand_")].X
+
+    return varOut
+
+
+def unfix_var(varOut, key, ub):
+    varOut[key].lb = 0
+    varOut[key].ub = ub
+
+    return varOut
 
 def move_closer(fixed_structs: dict,
                 settings: Settings,
                 params: Params,
-                placed_stand_coordinates: namedtuple = None) -> namedtuple:
+                last_phase_return: namedtuple,
+                scnd_last_phase_return: namedtuple) -> namedtuple:
     '''
     -> Fix yh, xw, U[i] (those variables don't need to be restricted); l and b (those restrictions gotta be kept)
     -> Don't fix x and y coordinates of stands (such that they can move closer to each other)
     -> Don't put in any new stands
     -> Use com objective function either using the pom or distances between stands
     -> Adjuste solve_model to fit the problem
+
+    Comment: This is just a starting point, not fully working.
     '''
-    pass
+    I = [i for i in last_phase_return.U.keys() if last_phase_return.U[i].X == 1]
+    
+    unique_stand_ids = [stand.split("_")[0] if not stand.startswith("fixed") else stand.split("_")[2] for stand in I]
+    unique_stand_ids = sorted(list(set(unique_stand_ids)))
+
+    width = params.width.copy()
+    height = params.height.copy()
+
+    # Extend I, the set of all objects with the fixed structs
+    I.extend([key for key in fixed_structs.keys()])
+    I_without_fixed = [i for i in I if i not in fixed_structs.keys()]
+
+    # Create the Gurobi model
+    model = gp.Model()
+
+    # Set parameters
+    model.setParam('OutputFlag', 1 if settings.output_info else 0)
+    model.setParam('MIPGap', settings.mip_gap)
+
+    if settings.time_limit is not None:
+        model.setParam('TimeLimit', settings.time_limit)
+
+   # DECISION VARIABLES
+    U = model.addVars(I, vtype=gp.GRB.BINARY, name="U") # Binary variable to indicate whether item i is used
+    X = model.addVars(I, lb=0, ub=settings.hall_width, vtype=GRB.CONTINUOUS, name="X") # X location of item i
+    Y = model.addVars(I, lb=0, ub=settings.hall_height, vtype=GRB.CONTINUOUS, name="Y") # Y location of item i
+
+    # Adding fixed objects
+    for key, value in fixed_structs.items():
+        x, y, w, h = value["x"], value["y"], value["width"], value["height"]
+
+        U[key].lb = 1; U[key].ub = 1
+        X[key].lb = x; X[key].ub = x
+        Y[key].lb = y; Y[key].ub = y
+        width[key] = w; height[key] = h
+
+    # VARIABLES
+    xw = model.addVars(I, lb=0, ub=max(width.values()), vtype=GRB.CONTINUOUS, name="xw") # width of item i based on orientation i chosen 
+    yh = model.addVars(I, lb=0, ub=max(height.values()), vtype=GRB.CONTINUOUS, name="yh") # height of item i based on orientation i chosen
+    
+    for key, value in fixed_structs.items():
+        w = value["width"]
+        h = value["height"]
+
+        xw[key].lb = w; xw[key].ub = w 
+        yh[key].lb = h; yh[key].ub = h
+
+    # Define the binary variables to indicate whether two items overlap
+    l = model.addVars(I, I, vtype=GRB.BINARY, name="l") # lij = 1 if i is left of j, 0 otherwise 
+    b = model.addVars(I, I, vtype=GRB.BINARY, name="b") # bij = 1 if i is below j, 0 otherwise 
+    
+    for stand in last_phase_return.X.keys():
+        if stand.startswith("fixed_stand") or not stand.startswith("fixed"):
+            if last_phase_return.U[stand].X == 1:
+                U = fix_var(varOut=U, varIn=last_phase_return.U, key=stand)
+                l = fix_ij_var(varOut=l, varIn=last_phase_return.l, key=stand, list_to_be_fixed=I_without_fixed)
+                b = fix_ij_var(varOut=b, varIn=last_phase_return.b, key=stand, list_to_be_fixed=I_without_fixed)
+                yh = fix_var(varOut=yh, varIn=last_phase_return.yh, key=stand)
+                xw = fix_var(varOut=xw, varIn=last_phase_return.xw, key=stand)
+
+    other_stands = [stand for stand in I if stand.startswith("fixed_stand")]
+    for stand_i in other_stands:
+        l = fix_ij_var_fs(varOut=l, 
+                          varIn=scnd_last_phase_return.l, 
+                          key=stand_i, 
+                          list_to_be_fixed=other_stands)
+        
+        b = fix_ij_var_fs(varOut=b, 
+                          varIn=scnd_last_phase_return.b, 
+                          key=stand_i, 
+                          list_to_be_fixed=other_stands)
+
+    # OBJECTIVE FUNCTION
+    model.setObjective(gp.quicksum((X[i] - settings.p_com[0]) + (Y[i] - settings.p_com[1]) for i in I_without_fixed), gp.GRB.MINIMIZE) 
+
+    # CONSTRAINTS
+    g = 3
+    # Ensures that two items do not overlap
+    # If item i and item j overlap, then the overlap[i,j] binary variable must be equal to 1
+    for i in I:
+        configI = (i.split("_")[3] if i.startswith("fixed_stand") else i.split("_")[1])
+        openSidesI = (params.open_sides[configI] 
+                  if configI in params.open_sides.keys() 
+                  else fixed_structs[i]["open_sides"])
+        
+        if 1 in openSidesI:
+            X[i].lb = g
+
+        if 2 in openSidesI:
+            Y[i].lb = g
+
+        if 3 in openSidesI:
+            model.addConstr(X[i] + xw[i] <= (settings.hall_width - g))
+            
+        else:
+            model.addConstr(X[i] + xw[i] <= settings.hall_width)
+
+        if 4 in openSidesI:
+            model.addConstr(Y[i] + yh[i] <= (settings.hall_height - g))
+            
+        else:
+            model.addConstr(Y[i] + yh[i] <= settings.hall_height)
+
+        for j in I:
+            configJ = (j.split("_")[3] if j.startswith("fixed_stand") else j.split("_")[1])
+            openSidesJ = (params.open_sides[configJ] 
+                if configJ in params.open_sides.keys() 
+                else fixed_structs[j]["open_sides"])
+            
+            if check_inequality(i, j, fixed_structs):
+                if 3 in openSidesI or 1 in openSidesJ:
+                    model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= settings.hall_width * (1 - l[i, j]))
+
+                else:
+                    model.addConstr(X[i] + xw[i] - X[j] <= settings.hall_width * (1 - l[i, j])) 
+                    
+                if 4 in openSidesI or 2 in openSidesJ:
+                    model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= settings.hall_height * (1 - b[i, j]))
+
+                else:
+                    model.addConstr(Y[i] + yh[i] - Y[j] <= settings.hall_height * (1 - b[i, j])) 
+                
+                model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
+
+    # Log the computing time
+    starting_time = time.perf_counter()
+
+    # OPTIMIZE
+    model.optimize()
+
+    # COMPUTE COMPUTING TIME
+    computing_time = time.perf_counter() - starting_time
+
+    # Status checking
+    status = model.Status
+    if status in (GRB.OPTIMAL, GRB.TIME_LIMIT):
+        if model.ObjVal == math.inf:
+            print("Time limit reached but no optimal solution was found.")
+            sys.exit(1)
+
+        print(f"Optimization was successful. The optimal objective is {model.ObjVal:.2f}.")
+        save_results(mip_gap=model.MIPGap, 
+                     obj_val=model.ObjVal, 
+                     computing_time=computing_time, 
+                     time_limit=settings.time_limit)
+        
+    elif status in (GRB.INF_OR_UNBD, GRB.INFEASIBLE, GRB.UNBOUNDED):
+        print("The model cannot be solved because it is infeasible or "
+              "unbounded")
+        sys.exit(1)
+
+    else:
+        print(f"Optimization was stopped with status {status}.")
+        sys.exit(1)
+
+    # GET VARIABLES AND SOLUTION
+    used_objects = [i for i in I if U[i].X == 1]
+    used_stands = [stand for stand in used_objects 
+                   if not stand.startswith('fixed')
+                   or stand.startswith("fixed_stand")]
+    
+    ofv = model.ObjVal
+
+    used_stand_ids = sorted([stand.split('_')[0] if not stand.startswith('fixed') 
+                          else stand.split('_')[2] for stand in used_stands])
+    unused_stands = sorted(list(set(unique_stand_ids) - set(used_stand_ids)))
+
+    print(f"Unused stands: {unused_stands}")
+
+    width = params.width.copy()
+    height = params.height.copy()
+
+    # positions and dimensions
+    x_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): X[stand].X 
+                for stand in used_stands}
+    
+    y_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): Y[stand].X 
+                for stand in used_stands}
+
+    w_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): width[(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_'))] 
+                for stand in used_stands}
+    
+    h_values = {(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_')): height[(stand if not stand.startswith('fixed') 
+                 else stand.removeprefix('fixed_stand_'))] 
+                for stand in used_stands}
+    
+    placedStandCoordinates = namedtuple("placedStandCoordinates", ["x", "y", "w", "h"])
+    placed_stand_coordinates = placedStandCoordinates(x=x_values, 
+                                                      y=y_values, 
+                                                      w=w_values, 
+                                                      h=h_values)
+
+    if settings.plot_solution:
+        plot_items(placed_stand_coordinates=placed_stand_coordinates,
+                colors=params.colors,
+                hall_width=settings.hall_width,
+                hall_height=settings.hall_height)
+
+    # Remove stands from fixed_structs
+    fixed_structs = {key: value for key, value in fixed_structs.items() 
+                     if key not in used_stands}
+
+    ReturnValues = namedtuple('SolveModel', ['ofv', 
+                                            'placed_stand_coordinates', 
+                                            'colors', 
+                                            'hw', 
+                                            'hh', 
+                                            'fixed_structs',
+                                            'unused_stands', 
+                                            'model','X','Y','yh','xw','U','l','b'])
+
+    solve_model_return = ReturnValues(ofv, 
+                                      placed_stand_coordinates, 
+                                      params.colors, 
+                                      settings.hall_width, 
+                                      settings.hall_height, 
+                                      fixed_structs, 
+                                      unused_stands,
+                                      model, X, Y, yh, xw, U, l, b)
+    
+    return solve_model_return
 
 
 def all_in_one(settings: Settings,
@@ -881,6 +1149,9 @@ def determine_fontsize(x_value: int,
 
 
 if __name__ == '__main__':
+    import pickle
+
+
     hall_height = 100
     hall_width = 150
     fixed_structs_json = "data/fixed_structs.json"
@@ -888,10 +1159,12 @@ if __name__ == '__main__':
 
     # Define the settings
     settings = Settings(data_path=hall_xlsx,
-                        time_limit=300,
+                        time_limit=100,
                         number_of_configs=2,)
                         # fixed_structs_json=fixed_structs_json)
 
-    phase2_return = two_phase_opt(settings=settings,
-                                  scnd_phase_of="relation_matrix") # max_number_of_stands
+    # phase2_return = two_phase_opt(settings=settings,
+    #                               scnd_phase_of="relation_matrix") # max_number_of_stands
     # all_in_one(settings=settings)
+    iterative_approach(settings=settings,
+                       scnd_phase_of="relation_matrix")
