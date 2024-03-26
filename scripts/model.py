@@ -10,7 +10,6 @@ import time
 from collections import namedtuple
 import math
 import json
-import pickle
 
 
 class Settings:
@@ -329,15 +328,15 @@ def solve_model(fixed_structs: dict,
     I = params.I.copy()
 
     # If ground truth not defined add it to the fixed structs
-    # if "fixed_ground_truth" not in fixed_structs.keys():
-    #     fixed_structs["fixed_ground_truth"] = {
-    #         "x": settings.p_com[0],
-    #         "y": settings.p_com[1],
-    #         "width": 0,
-    #         "height": 0,
-    #         "check": False, # Whether it has to be checked for open sides
-    #         "open_sides": [] # Which sides should be open 
-    #     }
+    if "fixed_ground_truth" not in fixed_structs.keys():
+        fixed_structs["fixed_ground_truth"] = {
+            "x": settings.p_com[0],
+            "y": settings.p_com[1],
+            "width": 0,
+            "height": 0,
+            "check": False, # Whether it has to be checked for open sides
+            "open_sides": [] # Which sides should be open 
+        }
 
     # Add the stands from the previous iteration
     # to the fixed structs as so called fixed stands
@@ -480,6 +479,10 @@ def solve_model(fixed_structs: dict,
                                     gp.quicksum((X[i] - settings.p_com[0]) + (Y[i] - settings.p_com[1]) for i in I
                                     if not i.startswith("fixed"))), 
                                     gp.GRB.MINIMIZE)
+        
+        # If not p = (0,0) the distance minimizing factor to p has to be something along those lines:
+        # model.setObjective(gp.quicksum(z_p[i, "fixed_ground_truth"] for i in I
+        #                             if not i.startswith("fixed")), gp.GRB.MINIMIZE)
         
     elif settings.of_type == "max_number_of_stands":
         model.setObjective(gp.quicksum(U[i] for i in I), gp.GRB.MAXIMIZE)
