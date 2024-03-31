@@ -652,15 +652,16 @@ def solve_model(fixed_structs: dict,
                                                       w=w_values, 
                                                       h=h_values)
 
+    # Remove stands from fixed_structs
+    fixed_structs = {key: value for key, value in fixed_structs.items() 
+                     if key not in used_stands}
+    
     if settings.plot_solution:
         plot_items(placed_stand_coordinates=placed_stand_coordinates,
                 colors=params.colors,
                 hall_width=settings.hall_width,
-                hall_height=settings.hall_height)
-
-    # Remove stands from fixed_structs
-    fixed_structs = {key: value for key, value in fixed_structs.items() 
-                     if key not in used_stands}
+                hall_height=settings.hall_height,
+                fixed_structs=fixed_structs)
 
     ReturnValues = namedtuple('SolveModel', ['ofv', 
                                             'placed_stand_coordinates', 
@@ -750,7 +751,8 @@ def all_in_one(settings: Settings,
 def plot_items(placed_stand_coordinates: namedtuple, 
                colors: list,
                hall_width: int,
-               hall_height: int) -> None:
+               hall_height: int,
+               fixed_structs: dict) -> None:
     '''
     Function to plot the solution of the model as a sketch of the map of the hall.
 
@@ -769,6 +771,7 @@ def plot_items(placed_stand_coordinates: namedtuple,
     -------
     None
     '''
+    print(fixed_structs)
     # Initiate the figure and subplot
     fig = plt.figure()
     ax = fig.add_subplot(111)
@@ -791,6 +794,37 @@ def plot_items(placed_stand_coordinates: namedtuple,
                 fontsize=8, ha='center', 
                 va='center',
                 fontweight='bold')
+        
+    # Plot the items
+    for i in fixed_structs.keys():
+        if i != "fixed_ground_truth":
+            name = i.split("_")[1]
+
+            rect = plt.Rectangle((fixed_structs[i]["x"], fixed_structs[i]["y"]), 
+                                fixed_structs[i]["width"], 
+                                fixed_structs[i]["height"], 
+                                edgecolor='black', 
+                                facecolor="yellow",
+                                linestyle='dashed')
+            ax.add_patch(rect)
+            
+            if fixed_structs[i]["width"] > fixed_structs[i]["height"]:
+                # Add text inside the rectangle
+                ax.text(fixed_structs[i]["x"] + fixed_structs[i]["width"] / 2, 
+                        fixed_structs[i]["y"] + fixed_structs[i]["height"] / 2, 
+                        name, color='black', 
+                        fontsize=8, ha='center', 
+                        va='center',
+                        fontweight='bold')
+            else:
+                # Add text inside the rectangle
+                ax.text(fixed_structs[i]["x"] + fixed_structs[i]["width"] / 2, 
+                        fixed_structs[i]["y"] + fixed_structs[i]["height"] / 2, 
+                        name, color='black', 
+                        fontsize=8, ha='center', 
+                        va='center',
+                        fontweight='bold',
+                        rotation=90)
 
     # Set the limits of the plot as the size of the hall
     plt.xlim([0, hall_width])
@@ -863,10 +897,10 @@ if __name__ == '__main__':
 
     # Define the settings
     settings = Settings(data_path=hall_xlsx,
-                        time_limit=300,
-                        number_of_configs=2,
-                        of_type="relation_matrix_com",)
-                        # fixed_structs_json=fixed_structs_json)
+                        time_limit=20,
+                        number_of_configs=1,
+                        of_type="max_number_of_stands",
+                        fixed_structs_json=fixed_structs_json)
 
     phase2_return = two_phase_opt(settings=settings)
 

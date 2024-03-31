@@ -1,0 +1,35 @@
+{   
+    "fixed_HG1": {
+        "x": 0, 
+        "y": 60, 
+        "width": 150, 
+        "height": 4, 
+        "check": true, 
+        "open_sides": []
+        }, 
+    
+    "fixed_HG2": {
+        "x": 0, 
+        "y": 30, 
+        "width": 150,
+        "height": 4, 
+        "check": true, 
+        "open_sides": []
+        }, 
+
+    "fixed_E1": {
+        "x": 0, 
+        "y": 0, 
+        "width": 12, 
+        "height": 10, 
+        "check": true, 
+        "open_sides": []}, 
+
+    "fixed_E2": {
+        "x": 138, 
+        "y": 0, 
+        "width": 12, 
+        "height": 10, 
+        "check": true, 
+        "open_sides": []}
+}
