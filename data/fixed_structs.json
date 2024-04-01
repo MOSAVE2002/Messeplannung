@@ -1,6 +1,6 @@
 {
     "fixed_HG5": {
-        "x": 17, 
+        "x": 16, 
         "y": 0, 
         "width": 3, 
         "height": 100, 
@@ -28,7 +28,7 @@
     
     "fixed_HG2": {
         "x": 0, 
-        "y": 55, 
+        "y": 53, 
         "width": 150,
         "height": 3, 
         "check": true, 
@@ -47,15 +47,15 @@
     "fixed_E1": {
         "x": 0, 
         "y": 0, 
-        "width": 12, 
+        "width": 16, 
         "height": 10, 
         "check": true, 
         "open_sides": []}, 
 
     "fixed_E2": {
-        "x": 138, 
+        "x": 137, 
         "y": 0, 
-        "width": 12, 
+        "width": 13, 
         "height": 10, 
         "check": true, 
         "open_sides": []}

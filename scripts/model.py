@@ -931,13 +931,13 @@ def determine_fontsize(x_value: int,
 if __name__ == '__main__':
     hall_height = 100
     hall_width = 150
-    fixed_structs_json = "data/fixed_structs.json"
+    fixed_structs_json = "data/fixed_structs_bigger.json"
     hall_xlsx = "data/halls/hall_2.xlsx"
 
     # Define the settings
     settings = Settings(data_path=hall_xlsx,
-                        time_limit=400,
-                        mip_gap=0.01,
+                        time_limit=3600,
+                        mip_gap=0.05,
                         number_of_configs=2,
                         of_type="relation_matrix",
                         fixed_structs_json=fixed_structs_json)
