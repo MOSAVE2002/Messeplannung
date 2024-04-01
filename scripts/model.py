@@ -10,6 +10,7 @@ import time
 from collections import namedtuple
 import math
 import json
+import numpy as np
 
 
 class Settings:
@@ -146,7 +147,8 @@ class Params:
 
     def generate_stand_types(self) -> dict:
         self.types = ["r", "e", "k", "b"]
-        self.stand_types = {idx: random.choice(self.types) 
+        self.prob_dist = [0.75, 0.15, 0.05, 0.05]
+        self.stand_types = {idx: np.random.choice(self.types, 1, p=self.prob_dist)[0] 
                     for idx in self.stand_indices}
     
 
@@ -542,18 +544,24 @@ def solve_model(fixed_structs: dict,
                 else fixed_structs[j]["open_sides"])
             
             if check_inequality(i, j, fixed_structs):
-                if 3 in openSidesI or 1 in openSidesJ:
-                    model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= settings.hall_width * (1 - l[i, j]))
-
-                else:
-                    model.addConstr(X[i] + xw[i] - X[j] <= settings.hall_width * (1 - l[i, j])) 
+                if (i.startswith("fixed_HG") or i.startswith("fixed_E")) or (
+                    j.startswith("fixed_HG") or j.startswith("fixed_E")):
+                    model.addConstr(X[i] + xw[i] - X[j] <= settings.hall_width * (1 - l[i, j]))
+                    model.addConstr(Y[i] + yh[i] - Y[j] <= settings.hall_height * (1 - b[i, j]))
                     
-                if 4 in openSidesI or 2 in openSidesJ:
-                    model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= settings.hall_height * (1 - b[i, j]))
-
                 else:
-                    model.addConstr(Y[i] + yh[i] - Y[j] <= settings.hall_height * (1 - b[i, j])) 
-                
+                    if 3 in openSidesI or 1 in openSidesJ:
+                        model.addConstr(X[i] + xw[i] - X[j] + g * l[i, j] <= settings.hall_width * (1 - l[i, j]))
+
+                    else:
+                        model.addConstr(X[i] + xw[i] - X[j] <= settings.hall_width * (1 - l[i, j])) 
+                        
+                    if 4 in openSidesI or 2 in openSidesJ:
+                        model.addConstr(Y[i] + yh[i] - Y[j] + g * b[i, j] <= settings.hall_height * (1 - b[i, j]))
+
+                    else:
+                        model.addConstr(Y[i] + yh[i] - Y[j] <= settings.hall_height * (1 - b[i, j])) 
+                    
                 model.addConstr(l[i,j] + l[j,i] + b[i,j] + b[j,i] >= 1)
 
                 if ((i,j) in relevant_IJ 
@@ -897,11 +905,12 @@ if __name__ == '__main__':
 
     # Define the settings
     settings = Settings(data_path=hall_xlsx,
-                        time_limit=20,
-                        number_of_configs=1,
-                        of_type="max_number_of_stands",
+                        time_limit=200,
+                        number_of_configs=2,
+                        of_type="relation_matrix_com",
                         fixed_structs_json=fixed_structs_json)
 
-    phase2_return = two_phase_opt(settings=settings)
+    phase2_return = two_phase_opt(settings=settings,
+                                  scnd_phase_of="max_number_of_stands")
 
     # all_in_one(settings=settings)
