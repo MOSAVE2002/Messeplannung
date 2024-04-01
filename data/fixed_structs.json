@@ -1,17 +1,17 @@
 {
-    "fixed_HG4": {
+    "fixed_HG5": {
         "x": 17, 
         "y": 0, 
-        "width": 4, 
+        "width": 3, 
         "height": 100, 
         "check": true, 
         "open_sides": []
         }, 
     
-    "fixed_HG3": {
+    "fixed_HG4": {
         "x": 134, 
         "y": 0, 
-        "width": 4,
+        "width": 3,
         "height": 100, 
         "check": true, 
         "open_sides": []
@@ -19,21 +19,30 @@
     
     "fixed_HG1": {
         "x": 0, 
-        "y": 60, 
+        "y": 30, 
         "width": 150, 
-        "height": 4, 
+        "height": 3, 
         "check": true, 
         "open_sides": []
         }, 
     
     "fixed_HG2": {
         "x": 0, 
-        "y": 30, 
+        "y": 55, 
         "width": 150,
-        "height": 4, 
+        "height": 3, 
         "check": true, 
         "open_sides": []
         }, 
+    
+    "fixed_HG3": {
+        "x": 0, 
+        "y": 80, 
+        "width": 150,
+        "height": 3, 
+        "check": true, 
+        "open_sides": []
+        },
 
     "fixed_E1": {
         "x": 0, 

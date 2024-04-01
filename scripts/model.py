@@ -87,6 +87,7 @@ class Params:
                  priority: dict = None) -> None:
         # Setting a seed
         random.seed(1337)
+        np.random.seed(1337)
 
         self.settings = settings
         self.stand_data = pd.read_excel(settings.data_path)
@@ -122,34 +123,64 @@ class Params:
                 "Priority Matrix: ", 
                 self.prio_mat, sep="\n")
             
-        self.I = list(self.width.keys())
+        self.generate_default_I()
 
     
     def change_I(self, type: str = "default", list_of_indices: list = None) -> None:
+        self.generate_default_I()
+
         if list_of_indices is not None:
-            self.I = [element for element in self.width.keys() 
+            tempI = self.I.copy()
+            self.I = [element for element in tempI 
                         if element.split("_")[0]
                         in list_of_indices]
         else:
             if type == "default":
-                self.I = list(self.width.keys())
+                pass
 
             elif type == "small":
-                self.I = [element for element in self.width.keys() 
+                tempI = self.I.copy()
+                self.I = [element for element in tempI
                         if int(element.split("_")[0]) 
                         in self.small_stands.index]
 
             elif type == "big":
-                self.I = [element for element in self.width.keys() 
+                tempI = self.I.copy()
+                self.I = [element for element in tempI 
                         if int(element.split("_")[0]) 
-                        in self.big_stands.index]
+                        in self.big_stands.index]     
+            else:
+                ValueError("Type must be 'small', 'big' or 'default'")
+
+
+    def generate_default_I(self) -> None:
+        keys = list(self.width.keys())
+        self.I = []
+        valid_config_numbers = []
+        for i in range(1, self.settings.number_of_configs // 2 + 1):
+            extension = [i, i+4]
+            valid_config_numbers.extend(extension)
+
+        if self.settings.number_of_configs % 2 == 1:
+            valid_config_numbers.append(self.settings.number_of_configs // 2 + 1)
+
+        for stand_name in keys:
+            stand_config = stand_name.split("_")[1]
+            number = int(stand_config[1])
+
+            if number in valid_config_numbers:
+                self.I.append(stand_name)
 
 
     def generate_stand_types(self) -> dict:
         self.types = ["r", "e", "k", "b"]
-        self.prob_dist = [0.75, 0.15, 0.05, 0.05]
-        self.stand_types = {idx: np.random.choice(self.types, 1, p=self.prob_dist)[0] 
-                    for idx in self.stand_indices}
+        self.prob_dist_small = [0.75, 0.25, 0, 0]
+        self.prob_dist_big = [0.05, 0.15, 0.5, 0.3]
+        self.stand_types = {idx: np.random.choice(self.types, 
+                                                  1, 
+                                                  p=(self.prob_dist_small if int(idx) in self.small_stands.index 
+                                                     else self.prob_dist_big))[0] 
+                            for idx in self.stand_indices}
     
 
     def generate_colors(self) -> None:
@@ -177,7 +208,7 @@ class Params:
     def get_width_and_height(self) -> None:
         self.width, self.height = {}, {}
         for stand_index in self.stand_indices:
-            for i in range(1, self.settings.number_of_configs + 1):
+            for i in range(1, 9):
                 if self.stand_types[stand_index] == "b" and i > 2:
                     continue
 
@@ -194,7 +225,7 @@ class Params:
         self.open_sides = {}
 
         for stand_type in self.types:
-            for number in range(1, self.settings.number_of_configs + 1):
+            for number in range(1, 9):
                 if stand_type == "r":
                     if number // 5 == 0:
                         self.open_sides[f"{stand_type}{number}"] = [number]
@@ -905,12 +936,12 @@ if __name__ == '__main__':
 
     # Define the settings
     settings = Settings(data_path=hall_xlsx,
-                        time_limit=200,
+                        time_limit=400,
+                        mip_gap=0.01,
                         number_of_configs=2,
-                        of_type="relation_matrix_com",
+                        of_type="relation_matrix",
                         fixed_structs_json=fixed_structs_json)
 
-    phase2_return = two_phase_opt(settings=settings,
-                                  scnd_phase_of="max_number_of_stands")
+    phase2_return = two_phase_opt(settings=settings)
 
     # all_in_one(settings=settings)
